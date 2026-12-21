@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATA_DIR: /app/data
+      # Mặc định cho phép base URL nội bộ (Ollama qua host.docker.internal). Đặt false để chặn.
+      ALLOW_PRIVATE_BASE_URL: ${ALLOW_PRIVATE_BASE_URL:-true}
+    volumes:
+      - gofind-data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  gofind-data:
