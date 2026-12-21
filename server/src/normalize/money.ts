@@ -15,6 +15,11 @@ const UNITS: [RegExp, number][] = [
   [/^(nghin|ngan|k)$/, 1e3],
 ];
 const UNIT_RE = "ty|toi|trieu|tr|cu|chai|nghin|ngan|k";
+const WORD_ONES: Record<string, number> = {
+  mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9,
+};
+const WORD_NUM = String.raw`(?:muoi(?:\s+(?:mot|hai|ba|bon|tu|lam|nam|sau|bay|tam|chin))?|chuc|mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin)`;
+const WORD_AMOUNT = String.raw`(${WORD_NUM})\s*(${UNIT_RE})(?![a-z])(\s*ruoi)?`;
 
 function unitValue(u: string | undefined): number | null {
   if (!u) return null;
@@ -34,6 +39,26 @@ function parseNumber(s: string): number | null {
 // Phần lẻ không được là số phòng, diện tích, ngày... ("12 triệu 2 phòng ngủ").
 const NOT_TAIL = String.raw`(?![\d.,]|\s*(?:${UNIT_RE})(?![a-z])|\s*(?:pn|phong|p\b|ng\b|nguoi|m2|m\b|met|can|tang|lau|wc|ngay|thang|gio|h\b|tieng))`;
 const AMOUNT = String.raw`(\d+(?:[.,]\d+)*)\s*(?:(${UNIT_RE})(?![a-z])(?:\s*(\d{1,3})${NOT_TAIL})?)?(\s*ruoi)?`;
+
+function wordToNumber(raw: string): number | null {
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length === 1) {
+    if (parts[0] === "muoi" || parts[0] === "chuc") return 10;
+    return WORD_ONES[parts[0]] ?? null;
+  }
+  if (parts.length === 2 && parts[0] === "muoi") {
+    const ones = WORD_ONES[parts[1]];
+    return ones ? 10 + ones : null;
+  }
+  return null;
+}
+
+function amountFromWord(num: string, unit: string | undefined, half: string | undefined): number | null {
+  const n = wordToNumber(num);
+  const u = unitValue(unit);
+  if (n === null || u === null) return null;
+  return Math.round(n * u + (half ? 0.5 * u : 0));
+}
 
 function amountFrom(num: string, unit: string | undefined, tail: string | undefined, half: string | undefined, fallbackUnit: number | null): number | null {
   const n = parseNumber(num);
@@ -59,9 +84,11 @@ function prep(raw: string): string {
 
 /** Một số tiền đơn lẻ: "10 củ" -> 10000000. Không hiểu thì null. */
 export function parseAmount(raw: string): number | null {
-  const m = prep(raw).match(new RegExp(`^${AMOUNT}$`));
-  if (!m) return null;
-  return amountFrom(m[1], m[2], m[3], m[4], null);
+  const s = prep(raw);
+  const m = s.match(new RegExp(`^${AMOUNT}$`));
+  if (m) return amountFrom(m[1], m[2], m[3], m[4], null);
+  const w = s.match(new RegExp(`^${WORD_AMOUNT}$`));
+  return w ? amountFromWord(w[1], w[2], w[3]) : null;
 }
 
 /** Ngân sách: "tối đa 12tr", "10-12 triệu", "tầm 10 triệu", "từ 8 triệu". Không hiểu thì null. */
@@ -79,11 +106,13 @@ export function parseMoney(raw: string): Money | null {
   }
 
   const m = s.match(new RegExp(AMOUNT));
-  if (!m) return null;
-  const v = amountFrom(m[1], m[2], m[3], m[4], null);
+  const w = m ? null : s.match(new RegExp(WORD_AMOUNT));
+  if (!m && !w) return null;
+  const v = m ? amountFrom(m[1], m[2], m[3], m[4], null) : amountFromWord(w![1], w![2], w![3]);
   if (v === null) return null;
-  const before = s.slice(0, m.index);
-  const after = s.slice((m.index ?? 0) + m[0].length);
+  const hit = (m ?? w)!;
+  const before = s.slice(0, hit.index);
+  const after = s.slice((hit.index ?? 0) + hit[0].length);
   if (/\b(toi da|duoi|khong qua|max|it hon|nho hon|khong vuot qua)\b|<=?\s*$/.test(before) || /^\s*(do lai|tro xuong|tro lai|toi da)\b/.test(after)) {
     return { min: null, max: v, approx, kind: "max" };
   }
@@ -102,6 +131,10 @@ export function findMoneyPhrase(raw: string): string | null {
   for (const m of s.matchAll(re)) {
     const hasUnit = m[2] || m[6] || /\d{6,}|\d{1,3}(\.\d{3}){2,}/.test(m[0]);
     if (hasUnit && parseMoney(m[0])) return m[0].trim();
+  }
+  const wr = new RegExp(QUAL + WORD_AMOUNT + AFTER, "g");
+  for (const m of s.matchAll(wr)) {
+    if (parseMoney(m[0])) return m[0].trim();
   }
   return null;
 }

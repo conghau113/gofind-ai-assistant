@@ -74,7 +74,89 @@ function findLandmark(s: string, wantDistance: boolean): { raw: string; span: st
   return rough;
 }
 
-export type RulesResult = { understanding: TUnderstanding; complete: boolean };
+export type RulesResult = { understanding: TUnderstanding; complete: boolean; leftover: string[] };
+
+// Từ đệm / từ chức năng: không mang tiêu chí mới. Còn chữ ngoài danh sách này thì luật chưa phủ hết câu.
+const STOP = new Set(`
+a ah alo anh ba ban bao bay ben bi biet cac cai can cho chi chung co con cua cung cu da dang
+day de den di do duoc dum em gap gia gi giup gio giu ha hay hello hen hi hoac hoi hon
+kia khong kia ko khoang la lai lam len lich luon ma mai minh mot muon moi nha nhieu nhe nhu nhung ngan nuoi nua
+o oi ok oke qua ra rang rat roi sach sang sao se sau thi thoi tien tim tinh toi tot tren trong
+tu van vay vao ve vi voi xin xem xuong y va mat
+can nha phong tro thue kiem loc goi chon lay top
+pn
+`.trim().split(/\s+/));
+
+const GOAL_WIPE: RegExp[] = [
+  /\b(co )?(can|tin|nha) (nao )?moi\b/g, /\bmoi (khong|ko|chua)\b/g, /\bco gi moi\b/g, /\bmoi dang\b/g,
+  /\bso sanh\b/g, /\b(quang duong|khoang cach|bao xa|bao nhieu km|may km|cach)\b/g,
+  /\b(dat lich|hen lich|hen xem|dat hen|book|len lich)\b/g,
+  /\b(lich trong|khung gio|gio trong|lich xem|khi nao xem|xem duoc luc nao)\b/g,
+  /\b(soan|nhap|viet)\b.{0,24}\b(tin|loi nhan)\b/g,
+  /\bgui\b.{0,24}\b(tin|loi nhan|chu nha|chu)\b/g, /\b(nhan tin|nhan) cho chu\b/g, /\btin nhan\b/g,
+  /\b(tim|kiem|thue|can ho|can nha|phong tro|goi y|loc|chon|top)\b/g,
+  /\b(?:top|chon|lay|loc|tim|cho xem)\s*\d\s*(?:can|cai|tin)?\b/g, /\b\d\s*can\b/g,
+  /\b(nang|tang|giam|ha|doi|sua|thay|chuyen|gio thi)\b/g,
+  /\b(xin chao|chao|hello|hi|alo|cam on|thank|ok|oke|tks)\b/g,
+];
+
+const DATE_WIPE: RegExp[] = [
+  /\b(?:thu|t)\s*(?:[2-7]|hai|ba|tu|nam|sau|bay)\b(?:\s*(?:nay|tuan nay|tuan sau|tuan toi))?/g,
+  /\b(?:chu nhat|cn)\b(?:\s*(?:nay|tuan nay|tuan sau|tuan toi))?/g,
+  /\bcuoi tuan(?:\s*(?:nay|sau|toi))?\b/g,
+  /\b(?:hom nay|sang nay|trua nay|chieu nay|toi nay|ngay mai|ngay kia|ngay mot|hom mot)\b/g,
+  /(?<![\d:])\d{1,2}\s*[/-]\s*\d{1,2}(?:\s*[/-]\s*\d{4})?(?![\d:])/g,
+  /(?<![\d.,])(?:ngay\s*)?\d{1,2}\s*thang\s*\d{1,2}(?:\s*nam\s*\d{4})?/g,
+  /(?<![\d/.,])\d{1,2}\s*(?:h|g|gio)\s*\d{0,2}(?:\s*(?:p|phut))?(?:\s*ruoi)?/g,
+  /\b\d{1,2}:\d{2}\b/g,
+  /\b(?:sang|chieu|trua|toi|dem)\b/g,
+];
+
+function wipe(s: string, re: RegExp): string {
+  return s.replace(re, " ");
+}
+
+function wipePhrase(s: string, phrase: string): string {
+  const f = fold(phrase).replace(/[^a-z0-9]+/g, " ").trim();
+  if (!f) return s;
+  return s.replace(new RegExp(`(?:^|\\s)${escapeRe(f)}(?=\\s|$)`, "g"), " ");
+}
+
+/** Phần câu luật chưa giải thích. Rỗng nghĩa là mọi cụm đã khớp mẫu đã biết. */
+export function leftoverPhrases(text: string, understood?: TUnderstanding): string[] {
+  let s = fold(text).replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  if (understood) {
+    if (understood.listing_ref) s = wipePhrase(s, understood.listing_ref);
+    if (understood.time_raw) s = wipePhrase(s, understood.time_raw);
+    for (const c of understood.criteria) s = wipePhrase(s, c.raw);
+    for (const x of understood.unsupported) s = wipePhrase(s, x);
+    if (understood.criteria.some((c) => c.key === "areas")) {
+      for (const { area } of activeAreas()) {
+        for (const v of areaVariants(area)) s = wipePhrase(s, v);
+      }
+    }
+  } else {
+    const money = findMoneyPhrase(text);
+    if (money) s = s.replace(money, " ");
+  }
+  s = wipe(s, /\bcan (?:thu|so) ?(?:\d+|nhat|hai|ba|bon|tu|nam)\b/g);
+  s = wipe(s, /\bcan (?:dau tien|dau|cuoi cung|cuoi|do|nay|vua roi|re nhat|dat nhat|gan nhat|tot nhat)\b/g);
+  s = wipe(s, /\bl\d{3,}\b/g);
+  for (const re of DATE_WIPE) s = wipe(s, re);
+  for (const re of GOAL_WIPE) s = wipe(s, re);
+  s = wipe(s, /\b(?:toi|den|gan|cach|ra)\b/g);
+  s = s.replace(/\s+/g, " ").trim();
+  if (!s) return [];
+  const kept: string[] = [];
+  let buf: string[] = [];
+  const flush = () => { if (buf.length) { kept.push(buf.join(" ")); buf = []; } };
+  for (const w of s.split(" ")) {
+    if (!w || STOP.has(w) || /^\d+$/.test(w)) flush();
+    else buf.push(w);
+  }
+  flush();
+  return kept;
+}
 
 export function parseRules(text: string): RulesResult {
   const lower = text.normalize("NFC").toLowerCase();
@@ -155,11 +237,10 @@ export function parseRules(text: string): RulesResult {
   if (time_raw && !goals.size && !listing_ref) goals.add("book_viewing");
   if (listing_ref && goals.size === 0) goals.add("ask_listing"); // "căn thứ 2 đi": xem căn đó, hoặc trả lời câu đang chờ
   if (!goals.size && /^(xin chao|chao|hello|hi|alo|cam on|thank|ok|oke|tks)\b/.test(s)) goals.add("smalltalk");
-  const complete = goals.size > 0;
   if (!goals.size) goals.add("unclear");
+  const understanding = { goals: [...goals], top_n, criteria, listing_ref, time_raw, question, unsupported };
+  const leftover = leftoverPhrases(text, understanding).map((p) => originalWords(text, p));
+  const complete = !understanding.goals.includes("unclear") && leftover.length === 0;
 
-  return {
-    understanding: { goals: [...goals], top_n, criteria, listing_ref, time_raw, question, unsupported },
-    complete,
-  };
+  return { understanding, complete, leftover };
 }

@@ -89,7 +89,7 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
   } else {
     const rules = parseRules(userText);
     understanding = rules.understanding;
-    if (!rules.complete && modelReady()) {
+    if (!rules.complete && modelReady() && refused.length === 0) {
       const r = await understandWithModel(userText, brief, turn, subMeter(meter, UNDERSTAND_BUDGET));
       s1Tokens = r.tokens;
       if (r.ok) {
@@ -98,7 +98,12 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
       } else {
         modelNote = `Không dùng được model (${r.message}), mình đọc câu bằng luật sẵn có nên có thể sót ý.`;
       }
-    } else if (!rules.complete) mockMode = true;
+    } else if (!rules.complete) {
+      mockMode = true;
+      if (rules.leftover.length && refused.length === 0) {
+        modelNote = `Mình chưa hiểu hết câu (còn: ${rules.leftover.join(", ")}). Đang dùng phần luật đọc được.`;
+      }
+    }
     // Câu trả lời ngắn cho câu hỏi đang chờ: "9h", "căn thứ 2"
     const onlyTime = understanding.time_raw && understanding.goals.every((g) => g === "book_viewing") &&
       understanding.criteria.every((c) => c.key === "view_date") && !understanding.listing_ref;

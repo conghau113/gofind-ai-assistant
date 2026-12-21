@@ -82,4 +82,23 @@ describe("rules", () => {
     expect(u.goals).not.toContain("book_viewing");
     expect(u.goals).not.toContain("send_message");
   });
+
+  it("nhiệm vụ mẫu và câu rõ: luật phủ hết, complete", () => {
+    expect(parseRules(SAMPLE).complete).toBe(true);
+    expect(parseRules("Tìm căn ở Bình Thạnh tối đa 12 triệu 2 phòng ngủ").complete).toBe(true);
+    expect(parseRules("căn L001 cách trường RMIT bao xa?").complete).toBe(true);
+    expect(parseRules("tầm chục củ").complete).toBe(true);
+    expect(values("tầm chục củ").v.budget_max).toBe(10_000_000);
+  });
+
+  it("luật hiểu một phần thì complete=false, còn cụm chưa giải thích", () => {
+    const a = parseRules("vợ chồng mình mới cưới, muốn chỗ yên tĩnh bên Phú Nhuận, ví tiền tầm chục củ thôi");
+    expect(a.complete).toBe(false);
+    expect(a.leftover.join(" ")).toMatch(/vợ chồng|cưới/);
+    expect(a.understanding.criteria.some((c) => c.key === "budget_max")).toBe(true);
+    const b = parseRules("gần trường đại học, giá sinh viên, ở ghép cũng được");
+    expect(b.complete).toBe(false);
+    expect(b.leftover.join(" ")).toMatch(/sinh viên/);
+    expect(b.leftover.join(" ")).toMatch(/ghép/);
+  });
 });

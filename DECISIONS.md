@@ -54,7 +54,7 @@ Không còn là giả định.
 
 ### Giả định chọn ở B5 (gateway model)
 
-- **Khi nào gọi model**: chỉ khi `rules.ts` không nhận ra ý định nào (`complete = false`). Câu rules hiểu được thì 0 token, kể cả đã có khoá. Đánh đổi: câu rules hiểu một phần sẽ không được model bổ sung. Hết cách (lỗi, hết ngân sách) thì dùng kết quả rules và câu trả lời mở đầu bằng "Không dùng được model (...), mình đọc câu bằng luật...".
+- **Khi nào gọi model**: khi `rules.ts` không nhận ra ý định nào, hoặc còn cụm chưa giải thích (`complete = false`). Luật chỉ `complete` khi mọi phần của câu đã khớp mẫu đã biết hoặc là từ đệm. Câu rules phủ hết thì 0 token, kể cả đã có khoá. Hết cách (lỗi, hết ngân sách) thì dùng kết quả rules và câu trả lời mở đầu bằng "Không dùng được model (...), mình đọc câu bằng luật...". Chưa có khoá mà còn sót ý: vẫn làm phần luật đọc được, mở đầu bằng "Mình chưa hiểu hết câu (còn: ...)". Câu tài chính/pháp lý không gọi model chỉ vì sót chữ: cổng policy vẫn từ chối.
 - **Nhãn chế độ trên tin trả lời**: `llm` nếu lượt đó dùng kết quả model; `mock` nếu rules không hiểu và chưa có khoá; còn lại `code`.
 - **Chế độ llm** cần đủ base URL, model và khoá. Ollama không cần khoá thật: nhập chuỗi bất kỳ.
 - **Khoá che** dạng `sk-…abcd` (3 ký tự đầu, 4 ký tự cuối) khi dài ≥ 12 ký tự, ngắn hơn thì `••••`. Toàn bộ cấu hình (cả base URL, model) chỉ ở RAM; tắt server là mất. Reset giữ cấu hình và nhật ký token.
@@ -73,6 +73,11 @@ Không còn là giả định.
 - **Test bằng Docker**: thêm stage `test` trong `Dockerfile` (`docker build --target test .`). Ảnh chạy đã bỏ devDependencies nên không chạy test được; compose chỉ build stage cuối.
 - **`docs/sample-log.json`** là nhật ký tải từ app khi chạy nhiệm vụ mẫu **chưa cấu hình model**: luật hiểu trọn câu nên 0 lần gọi. Không dùng provider giả để làm mẫu, vì số token giả sẽ gây hiểu nhầm.
 
+### Giả định sau khi sửa phủ câu (21/12, tối)
+
+- **Phủ câu**: sau khi luật rút goal và tiêu chí, phần chữ còn lại (không phải từ đệm) làm `complete = false`. Không hard-code hai câu thử; giám khảo đổi câu vẫn đi qua cùng một bước kiểm.
+- **Tiền viết bằng chữ**: code nhận "chục củ", "mười triệu", "mười lăm triệu", "hai củ rưỡi". Model vẫn chỉ trả chuỗi gốc; `money.ts` chuẩn hoá. "mười triệu" trước đây test cố ý trả null; nay hiểu là 10 triệu vì người dùng và model đều có thể trả cụm này.
+
 ### Giả định sau khi thử model thật (21/12, tối)
 
 - **Kiểm tra kết nối hiện lý do của provider**, chỉ riêng lần này. Prompt kiểm tra chỉ là "ping", không có dữ liệu người dùng. Chỉ lấy `error.message` (dạng object hoặc mảng như Gemini); che khoá, mọi chuỗi chữ+số liền từ 16 ký tự, và SĐT; cắt 300 ký tự. Lỗi trong lượt chat vẫn chỉ hiện câu do code soạn theo mã HTTP. Lý do: lỗi 404 của Gemini ("model không còn mở cho người dùng mới, dùng model X") trước đây chỉ hiện "sai base URL hoặc tên model", người cài không biết phải sửa gì.
@@ -90,6 +95,7 @@ Không còn là giả định.
 ## Khai báo dùng AI
 
 - Claude lập kế hoạch các bước (`docs/steps/`), Claude Code viết code và tài liệu theo từng bước, tác giả duyệt và chịu trách nhiệm về mọi dòng code nộp.
+- Cursor (Grok) kiểm tra B6, sửa lỗi luật hiểu một phần câu rồi bỏ sót ý, ghi chú ở `.cursor/HANDOFF.md` để Claude soát lại.
 
 ## Phần còn thiếu (theo ưu tiên)
 

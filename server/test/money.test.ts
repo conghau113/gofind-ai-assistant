@@ -18,9 +18,13 @@ describe("parseAmount", () => {
     ["2 tỷ", 2_000_000_000],
     ["500k", 500_000],
     ["800 nghìn", 800_000],
+    ["chục củ", 10_000_000],
+    ["mười triệu", 10_000_000],
+    ["mười lăm triệu", 15_000_000],
+    ["hai củ rưỡi", 2_500_000],
   ])("%s -> %d", (raw, v) => expect(parseAmount(raw)).toBe(v));
 
-  it.each(["12", "mười triệu", "abc", ""])("không hiểu '%s' thì null", (raw) => expect(parseAmount(raw)).toBeNull());
+  it.each(["12", "abc", ""])("không hiểu '%s' thì null", (raw) => expect(parseAmount(raw)).toBeNull());
 });
 
 describe("parseMoney", () => {
@@ -39,6 +43,8 @@ describe("parseMoney", () => {
   it("tầm 10 triệu là ước chừng", () => {
     expect(parseMoney("tầm 10 triệu")).toEqual({ min: null, max: 10_000_000, approx: true, kind: "plain" });
     expect(parseMoney("khoảng 10 củ")).toMatchObject({ approx: true });
+    expect(parseMoney("tầm chục củ")).toEqual({ min: null, max: 10_000_000, approx: true, kind: "plain" });
+    expect(parseMoney("khoảng mười triệu")).toMatchObject({ max: 10_000_000, approx: true });
   });
   it("không có số thì null", () => {
     expect(parseMoney("rẻ rẻ thôi")).toBeNull();
@@ -55,6 +61,7 @@ describe("findMoneyPhrase", () => {
   it("khoảng giá và tầm", () => {
     expect(parseMoney(findMoneyPhrase("căn 2pn 10-12 triệu q3")!)).toMatchObject({ min: 10_000_000, max: 12_000_000 });
     expect(parseMoney(findMoneyPhrase("tầm 10 triệu thôi")!)).toMatchObject({ max: 10_000_000, approx: true });
+    expect(parseMoney(findMoneyPhrase("ví tiền tầm chục củ thôi")!)).toMatchObject({ max: 10_000_000, approx: true });
   });
   it("không có tiền thì null", () => {
     expect(findMoneyPhrase("2 phòng ngủ, 50m2, thứ 7 này")).toBeNull();

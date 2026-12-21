@@ -74,6 +74,13 @@
   - `ModelSettings.tsx`: khung trạng thái (chưa cấu hình / đã lưu chưa kiểm tra / dùng được / chưa dùng được kèm lý do, giờ kiểm); kết quả giữ khi chuyển tab; "Lưu và kiểm tra"; cảnh báo thay đổi chưa lưu; Enter để lưu; nút điền nhanh OpenAI / Gemini / Ollama.
   - Đã kiểm: `npm test` 216/216, typecheck sạch, build xong; Chrome: kiểm tra → "Model dùng được"; đổi sang `gemini-2.5-flash` → "Model chưa dùng được" kèm lý do của Google; chuyển tab rồi quay lại vẫn còn.
 
+- **Sửa phủ câu / bỏ sót ý** (21/12, khoảng 19:35, Cursor)
+  - `nlu/rules.ts`: sau khi rút goal và tiêu chí, còn cụm chưa giải thích thì `complete = false` và trả `leftover`. Nhiệm vụ mẫu và 5 biến thể vẫn `complete`.
+  - `core/turn.ts`: `complete = false` thì gọi model như câu luật không hiểu. Chưa có khoá: vẫn làm phần luật đọc được, mở đầu "Mình chưa hiểu hết câu (còn: ...)". Câu tài chính/pháp lý không gọi model chỉ vì sót chữ.
+  - `normalize/money.ts`: nhận "chục củ", "mười triệu", "mười lăm triệu", "hai củ rưỡi". Model vẫn trả chuỗi gốc.
+  - Đã kiểm: `npm test` 222/222, typecheck sạch, build xong. Server thử cổng 3917 + Gemini thật: nhiệm vụ mẫu `mode: code`, 0 lần gọi; "ví tiền tầm chục củ thôi" → ngân sách 10 triệu, `mode: code`; "vợ chồng mình mới cưới... Phú Nhuận... tầm chục củ" trên Brief trống → `mode: llm`, Phú Nhuận, 10 triệu inferred, nhắc "yên tĩnh"; "gần trường đại học, giá sinh viên, ở ghép cũng được" → `mode: llm`, unsupported "giá sinh viên, ở ghép cũng được". Khoá không có trong `/api/logs`.
+  - Ghi chú cho Claude soát: `.cursor/HANDOFF.md`.
+
 ## Đang dở
 - Chưa có.
 
@@ -82,8 +89,8 @@
 - Gửi tin thật chỉ ghi vào bảng `sent_messages`; UI chỉ thấy qua audit (`send_message.confirm`), chưa có bảng riêng.
 - `docs/sample-log.json` vẫn là bản chạy không model (nhiệm vụ mẫu 0 lần gọi). Số đo thật với Gemini đã ghi ở ARCHITECTURE mục 5; nếu muốn mẫu có lần gọi thật thì chạy lại với khoá và tải lại nhật ký.
 - `docker-compose.yml` và DECISIONS (giả định 2) nói có biến `ALLOW_PRIVATE_BASE_URL=false` để chặn base URL nội bộ, nhưng code không đọc biến này: localhost/LAN luôn được phép. README đã viết đúng hành vi thật. Hoặc làm biến, hoặc bỏ dòng trong compose và sửa DECISIONS.
-- **(Ưu tiên cao, thấy khi thử model thật)** Model chỉ được gọi khi rules không nhận ra ý định nào. Câu rules hiểu một phần thì phần còn lại bị bỏ qua mà không nói: "vợ chồng mình mới cưới, muốn chỗ yên tĩnh bên Phú Nhuận, ví tiền tầm chục củ thôi" → không gọi model, giá tối đa vẫn 12 triệu (chỉ hỏi lại khu vực); "gần trường đại học, giá sinh viên, ở ghép cũng được" → chỉ nhận mốc "trường đại học", không nhắc "giá sinh viên", "ở ghép". Trái với `ARCHITECTURE.md` mục 5 ("còn một phần chưa giải thích được thì chuyển cho model"). Cần kiểm "phủ câu" trong `nlu/rules.ts`/`turn.ts`.
 - Cache `Understanding` trong phiên (lớp 7 của bảng tiết kiệm token) chưa làm.
+- Danh sách từ đệm của bước phủ câu (`STOP` trong `nlu/rules.ts`) có thể còn thiếu hoặc quá rộng: câu lạ vẫn nên được Claude thử thêm. Nếu một từ nội dung bị coi là từ đệm, ý đó lại bị bỏ qua.
 - `server/test/app.test.ts` còn `it.each(ROUTES)` cho route 501, nay ROUTES rỗng nên không chạy test nào.
 - `time_raw` và `raw` do rules sinh ra ở dạng đã bỏ dấu ("thu 7 nay"); hiển thị cho người dùng thì dùng giá trị đã chuẩn hoá, không dùng raw.
 - (Thấy khi thử B3, thuộc backend) Ở phiên mới, nếu lượt trước là "Có căn nào mới không?" và không có căn mới, câu "đặt lịch xem căn đầu tiên thứ 7 này" trả "Mình chưa có danh sách căn nào để chọn" thay vì dùng kết quả tìm theo Brief. Gõ kèm yêu cầu tìm thì chạy đúng. Chưa sửa (ngoài phạm vi B3).
@@ -106,4 +113,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-`docs/steps/B7-nghiem-thu.md`
+Claude soát `.cursor/HANDOFF.md` và bản sửa phủ câu. Nếu ổn thì `docs/steps/B7-nghiem-thu.md`. Container cổng 3000 cần `docker compose up --build` rồi nhập lại khoá.

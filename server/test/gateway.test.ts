@@ -69,6 +69,10 @@ describe("cài đặt model", () => {
     expect(fakeFetch).not.toHaveBeenCalled();
     expect(last(s).mode).toBe("mock");
     expect(await calls()).toEqual([]);
+    const partial = await chat("gần trường đại học, giá sinh viên, ở ghép cũng được");
+    expect(last(partial).mode).toBe("mock");
+    expect(last(partial).text).toMatch(/chưa hiểu hết câu/);
+    expect(last(partial).text).toMatch(/sinh viên|ghép/);
   });
 
   it("khoá chỉ trả dạng che; đổi base_url không kèm khoá thì xoá khoá; cùng URL thì giữ", async () => {
@@ -247,6 +251,23 @@ describe("gọi model khi rules không hiểu", () => {
     const s = await chat("Tìm căn ở Bình Thạnh tối đa 12 triệu 2 phòng ngủ");
     expect(requests).toHaveLength(0);
     expect(last(s).mode).toBe("code");
+  });
+
+  it("câu rules hiểu một phần: gọi model để không bỏ sót ý", async () => {
+    await configure();
+    queue = [ok({
+      goals: ["search"], top_n: null,
+      criteria: [
+        { key: "areas", raw: "Phú Nhuận", op: "set", certainty: "explicit" },
+        { key: "budget_max", raw: "chục củ", op: "set", certainty: "implied" },
+      ],
+      listing_ref: null, time_raw: null, question: null, unsupported: ["yên tĩnh"],
+    })];
+    const s = await chat("vợ chồng mình mới cưới, muốn chỗ yên tĩnh bên Phú Nhuận, ví tiền tầm chục củ thôi");
+    expect(requests).toHaveLength(1);
+    expect(last(s).mode).toBe("llm");
+    expect(s.brief.budget_max.value).toBe(10_000_000);
+    expect(s.brief.areas.value).toEqual(["Phú Nhuận"]);
   });
 });
 
