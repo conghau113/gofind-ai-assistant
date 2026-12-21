@@ -36,9 +36,9 @@ export function parseDateTime(raw: string, at: Date = clockNow()): DateTimeResul
   const t = parseTime(s);
   const res: DateTimeResult = { date: null, time: t?.time ?? null, candidates: [], past: false };
 
-  // dd/mm(/yyyy), "ngày 26 tháng 12"
+  // dd/mm(/yyyy), "ngày 26 tháng 12", "26 tháng 12" (không nhận "6 tháng 12 triệu")
   const dm = s.match(/(?<![\d:])(\d{1,2})\s*[/-]\s*(\d{1,2})(?:\s*[/-]\s*(\d{4}))?(?![\d:])/) ??
-    s.match(/\bngay\s*(\d{1,2})\s*thang\s*(\d{1,2})(?:\s*nam\s*(\d{4}))?/);
+    s.match(/(?<![\d.,])(?:\bngay\s*)?(\d{1,2})\s*thang\s*(\d{1,2})(?![\d.,]|\s*(?:trieu|tr|cu|k|nghin|ngan|ty|ti)\b)(?:\s*nam\s*(\d{4}))?/);
   if (dm) {
     const p = vnParts(at);
     const d = Number(dm[1]), m = Number(dm[2]);

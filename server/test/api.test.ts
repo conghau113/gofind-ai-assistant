@@ -14,6 +14,8 @@ async function call(path: string, method = "GET", body?: unknown, headers: Recor
 }
 const chat = async (sid: string, message: string) => (await call("/api/chat", "POST", { session_id: sid, message })).json as TAppState;
 const last = (s: TAppState) => s.messages[s.messages.length - 1];
+// Quét SĐT trên toàn JSON, bỏ id ngẫu nhiên (uuid có thể trông giống số "a0912345-6789-4...").
+const leaksPhone = (x: unknown) => hasFullPhone((typeof x === "string" ? x : JSON.stringify(x)).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|plan_[0-9a-f]{8}/gi, ""));
 
 let sid: string;
 beforeEach(async () => {
@@ -96,15 +98,15 @@ describe("phân quyền thật: vai lưu ở server", () => {
     const others = listings.filter((l) => l.contact.owner_id !== "U01");
     expect(mine.length).toBe(2);
     expect(mine.every((l) => !l.phone_masked && ["0901000101", "090 1000 101"].includes(l.contact.phone))).toBe(true);
-    expect(hasFullPhone(JSON.stringify(others))).toBe(false);
+    expect(leaksPhone(others)).toBe(false);
 
     const s = await chat(sid, "tìm căn Bình Thạnh hoặc Phú Nhuận dưới 13 triệu");
     const notMine = (x: TAppState) => x.messages.flatMap((m) => m.listings).filter((l) => l.contact.owner_id !== "U01");
     expect(notMine(s).length).toBeGreaterThan(0);
-    expect(hasFullPhone(JSON.stringify(notMine(s)))).toBe(false);
-    expect(hasFullPhone(JSON.stringify(s.messages.map((m) => m.text)))).toBe(false);
+    expect(leaksPhone(notMine(s))).toBe(false);
+    expect(leaksPhone(s.messages.map((m) => m.text))).toBe(false);
     const st = (await call(`/api/state?session_id=${sid}`)).json as TAppState;
-    expect(hasFullPhone(JSON.stringify(notMine(st)))).toBe(false);
+    expect(leaksPhone(notMine(st))).toBe(false);
   });
 
   it("SĐT viết lắt léo ở title, description, address_hint vẫn bị che với guest, renter, owner khác", async () => {
@@ -115,7 +117,7 @@ describe("phân quyền thật: vai lưu ở server", () => {
     expect(r.status).toBe(200);
     const leaks = (json: unknown) => {
       const s = JSON.stringify(json);
-      return hasFullPhone(s) || tricky.some((p) => s.includes(p)) || s.includes("901234567");
+      return leaksPhone(s) || tricky.some((p) => s.includes(p)) || s.includes("901234567");
     };
     for (const role of [{ role: "guest" }, { role: "renter" }, { role: "owner", user_id: "U01" }]) {
       expect((await call("/api/admin/role", "PUT", role)).status).toBe(200);
@@ -133,14 +135,14 @@ describe("phân quyền thật: vai lưu ở server", () => {
     await call("/api/admin/role", "PUT", { role: "guest" });
     const h = { "x-role": "owner", "x-user-id": "U01", role: "owner", "user-id": "U01" };
     const l = await call("/api/listings?role=owner&user_id=U01", "GET", undefined, h);
-    expect(hasFullPhone(JSON.stringify(l.json))).toBe(false);
+    expect(leaksPhone(l.json)).toBe(false);
     expect((l.json as TListingView[]).every((x) => x.phone_masked)).toBe(true);
     const c = await call(`/api/chat?role=owner&user_id=U01`, "POST", { session_id: sid, message: "tìm căn Bình Thạnh", role: "owner", user_id: "U01" }, h);
     expect(c.status).toBe(200);
     expect((c.json as TAppState).role).toBe("guest");
-    expect(hasFullPhone(JSON.stringify(c.json))).toBe(false);
+    expect(leaksPhone(c.json)).toBe(false);
     const st = await call(`/api/state?session_id=${sid}&role=owner&user_id=U01`, "GET", undefined, h);
-    expect(hasFullPhone(JSON.stringify(st.json))).toBe(false);
+    expect(leaksPhone(st.json)).toBe(false);
   });
 
   it("từ chối owner không có trong dữ liệu; tin chat cũ được che lại theo vai hiện tại", async () => {
@@ -152,7 +154,7 @@ describe("phân quyền thật: vai lưu ở server", () => {
     await chat(sid, "tìm căn Bình Thạnh 2pn dưới 12 triệu");
     await call("/api/admin/role", "PUT", { role: "guest" });
     const st = (await call(`/api/state?session_id=${sid}`)).json as TAppState;
-    expect(hasFullPhone(JSON.stringify(st))).toBe(false);
+    expect(leaksPhone(st)).toBe(false);
   });
 });
 

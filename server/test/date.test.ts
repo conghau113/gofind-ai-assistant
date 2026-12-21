@@ -25,6 +25,11 @@ describe("parseDateTime", () => {
     ["3 gio chieu mai", "2026-12-22", "15:00"],
     ["26/12", "2026-12-26", null],
     ["5/1", "2027-01-05", null],
+    ["27 tháng 12", "2026-12-27", null],
+    ["ngày 27 tháng 12", "2026-12-27", null],
+    ["ngay 27 thang 12", "2026-12-27", null],
+    ["9h ngày 27 tháng 12", "2026-12-27", "09:00"],
+    ["27 tháng 12 năm 2026", "2026-12-27", null],
     ["chủ nhật", "2026-12-27", null],
     ["14h30 hôm nay", "2026-12-21", "14:30"],
   ])("%s", (raw, date, time) => {
@@ -55,7 +60,7 @@ describe("parseDateTime", () => {
     expect(p("thứ 7", SUN)).toMatchObject({ date: "2027-01-02", past: false });
   });
 
-  it.each(["abc", "căn thứ 2", "2 phòng ngủ", "12 triệu rưỡi", "32/13", ""])("không hiểu '%s' thì null", (raw) => {
+  it.each(["abc", "căn thứ 2", "2 phòng ngủ", "12 triệu rưỡi", "32/13", "", "hợp đồng 6 tháng 12 triệu", "32 tháng 12"])("không hiểu '%s' thì null", (raw) => {
     expect(p(raw)).toBeNull();
   });
 });
