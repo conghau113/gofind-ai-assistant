@@ -68,9 +68,12 @@ describe("rules", () => {
     expect(n.notes.join(" ")).toContain(`Chưa có dữ liệu địa điểm "${shown}"`);
   });
 
-  it("cuối tuần là mơ hồ; yêu cầu chưa lọc được thì vào unsupported", () => {
+  it("cuối tuần là khoảng hai ngày, nói rõ giả định, không hỏi; yêu cầu chưa lọc được thì vào unsupported", () => {
     const { u, n } = values("tìm căn Bình Thạnh có ban công, xem cuối tuần");
-    expect(n.ambiguities[0]).toMatchObject({ key: "view_date", candidates: ["2026-12-26", "2026-12-27"] });
+    expect(n.ambiguities).toEqual([]);
+    expect(n.dates).toEqual(["2026-12-26", "2026-12-27"]);
+    expect(n.assumptions.map((a) => a.text)).toContain("Cuối tuần này = 26–27/12, xem lịch cả hai ngày.");
+    expect(n.updates.some((x) => x.key === "view_date")).toBe(false);
     expect(u.unsupported).toContain("ban công");
   });
 

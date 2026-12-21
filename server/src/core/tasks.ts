@@ -20,7 +20,7 @@ export type TurnCtx = {
   brief: TSearchBrief;
   apply: TUnderstanding["criteria"]; // tiêu chí của lượt này cần áp vào Brief (chạy tiếp thì chỉ phần mới)
   resume: boolean;
-  chosen: { slot?: string; listing_id?: string; time?: string };
+  chosen: { slot?: string; listing_id?: string; time?: string; dates?: string[] | null };
   lastResults: string[];
   render: (outputs: Outputs, plan: TPlan, kinds: Record<string, Kind>) => Record<string, unknown>;
 };
@@ -93,6 +93,9 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
       if (n.updates.length) saveBrief(ctx.userId, ctx.brief);
       // chạy tiếp: tiêu chí mơ hồ đã có giá trị (người dùng vừa chọn) thì không hỏi lại
       const ambiguities: Ambiguity[] = n.ambiguities.filter((a) => !(ctx.resume && ctx.brief[a.key].status !== "missing"));
+      // khoảng ngày ("cuối tuần") giữ qua lượt chạy tiếp; câu mới có ngày cụ thể thì bỏ khoảng cũ
+      if (n.dates) ctx.chosen.dates = n.dates;
+      else if (n.updates.some((u) => u.key === "view_date")) ctx.chosen.dates = null;
       return {
         status: "done",
         output: {
@@ -148,21 +151,21 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
     },
 
     slots: (outputs) => {
-      const date = viewDate(ctx.brief);
-      const slots = listSrc(outputs).map((l) => ({ listing_id: l.id, slots: freeSlots(l, date) }));
-      return { status: "done", output: { slots, date } };
+      const dates = viewDates(ctx);
+      const slots = listSrc(outputs).map((l) => ({ listing_id: l.id, slots: freeSlots(l, dates) }));
+      return { status: "done", output: { slots, dates } };
     },
 
     pick_best: (outputs) => {
       const top = listSrc(outputs);
       if (!top.length) return { status: "skipped", error: "không có căn nào để chọn" };
-      const date = viewDate(ctx.brief);
+      const dates = viewDates(ctx);
       const slots = (o(outputs, "slots")?.slots as { listing_id: string; slots: string[] }[] | undefined) ??
         top.map((l) => ({ listing_id: l.id, slots: freeSlots(l, null) }));
       const needSlot = idOf(kinds, "slots") !== undefined;
-      const r = needSlot ? pickBest(top, slots, date) : { best: top[0], slots: freeSlots(top[0], null), reason: `${top[0].id} xếp đầu.` };
-      if (!r.best) return { status: "failed", error: r.reason, output: { ...r, date }, replan: "no_slot_any_top" };
-      return { status: "done", output: { ...r, date } };
+      const r = needSlot ? pickBest(top, slots, dates) : { best: top[0], slots: freeSlots(top[0], null), reason: `${top[0].id} xếp đầu.` };
+      if (!r.best) return { status: "failed", error: r.reason, output: { ...r, dates }, replan: "no_slot_any_top" };
+      return { status: "done", output: { ...r, dates } };
     },
 
     draft: (outputs) => {
@@ -204,4 +207,11 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
 export function viewDate(brief: TSearchBrief): string | null {
   const v = usable(brief, "view_date");
   return v && v >= vnDate() ? v : null;
+}
+
+/** Các ngày xem của lượt này: khoảng "cuối tuần" nếu có, không thì view_date của Brief. */
+function viewDates(ctx: TurnCtx): string[] | null {
+  if (ctx.chosen.dates?.length) return ctx.chosen.dates.filter((d) => d >= vnDate());
+  const d = viewDate(ctx.brief);
+  return d ? [d] : null;
 }

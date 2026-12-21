@@ -15,7 +15,15 @@ export type Normalized = {
   notes: string[];          // nói rõ cho người dùng (địa điểm chưa có dữ liệu...)
   ambiguities: Ambiguity[]; // giá trị mơ hồ: có ứng viên để hỏi
   time: string | null;      // HH:mm nếu câu có giờ
+  dates: string[] | null;   // "cuối tuần": xem lịch trong cả các ngày này (không lưu vào Brief)
 };
+
+/** "26–27/12"; khác tháng thì "31/01–01/02" */
+export function rangeLabel(dates: string[]): string {
+  const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const a = dates[0], b = dates[dates.length - 1];
+  return a.slice(5, 7) === b.slice(5, 7) ? `${a.slice(8, 10)}–${dm(b)}` : `${dm(a)}–${dm(b)}`;
+}
 
 function areaList(raw: string): { found: string[]; unknown: string[] } {
   const known = activeAreas().map((a) => a.area);
@@ -31,7 +39,7 @@ function areaList(raw: string): { found: string[]; unknown: string[] } {
 }
 
 export function normalizeCriteria(u: TUnderstanding, messageId: string | null, source: BriefUpdate["source"] = "user_message"): Normalized {
-  const out: Normalized = { updates: [], assumptions: [], notes: [], ambiguities: [], time: null };
+  const out: Normalized = { updates: [], assumptions: [], notes: [], ambiguities: [], time: null, dates: null };
   const push = (key: Key, value: unknown, c: TUnderstanding["criteria"][number]) =>
     out.updates.push({ key, value, op: c.op, certainty: c.certainty, source, source_ref: messageId });
 
@@ -87,7 +95,10 @@ export function normalizeCriteria(u: TUnderstanding, messageId: string | null, s
         if (!d) {
           out.ambiguities.push({ key: "view_date", raw: c.raw, candidates: [], reason: `chưa hiểu ngày "${c.raw}"` });
         } else if (d.candidates.length > 1) {
-          out.ambiguities.push({ key: "view_date", raw: c.raw, candidates: d.candidates, reason: `"${c.raw}" có thể là ${d.candidates.map(formatDate).join(" hoặc ")}` });
+          // "cuối tuần": không hỏi; xem lịch cả hai ngày và nói rõ giả định
+          out.dates = d.candidates;
+          const which = /\btuan\s*(sau|toi)\b/.test(fold(c.raw)) ? "sau" : "này";
+          out.assumptions.push({ key: "view_date", text: `Cuối tuần ${which} = ${rangeLabel(d.candidates)}, xem lịch cả hai ngày.` });
         } else if (d.date && d.past) {
           const next = addDays(d.date, 7);
           out.ambiguities.push({ key: "view_date", raw: c.raw, candidates: [next], reason: `${formatDate(d.date)} đã qua` });

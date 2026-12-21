@@ -9,7 +9,7 @@ export type Pending = {
   request: string;
   plan_id: string;
   version: number;
-  chosen: { slot?: string; listing_id?: string; time?: string };
+  chosen: { slot?: string; listing_id?: string; time?: string; dates?: string[] | null };
 };
 
 export function saveMessage(sessionId: string, m: TChatMessage): void {

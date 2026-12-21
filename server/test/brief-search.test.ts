@@ -106,11 +106,20 @@ describe("search", () => {
   it("lịch trống theo ngày, chọn căn kế khi căn đầu không có lịch", () => {
     const r = search(brief());
     const top = rank(r.matches, brief(), 3);
-    const slots = top.map((l) => ({ listing_id: l.id, slots: freeSlots(l, "2026-12-26") }));
+    const slots = top.map((l) => ({ listing_id: l.id, slots: freeSlots(l, ["2026-12-26"]) }));
     const noFirst = slots.map((s, i) => (i === 0 ? { ...s, slots: [] } : s));
-    const pick = pickBest(top, noFirst, "2026-12-26");
+    const pick = pickBest(top, noFirst, ["2026-12-26"]);
     expect(pick.best?.id).not.toBe(top[0].id);
     expect(pick.reason).toContain(top[0].id);
-    expect(pickBest(top, slots.map((s) => ({ ...s, slots: [] })), "2026-12-26").best).toBeNull();
+  });
+
+  it("không căn nào có lịch trong các ngày xem: đề xuất ngày gần nhất sau đó và nói rõ", () => {
+    const top = rank(search(brief()).matches, brief(), 3);
+    const none = top.map((l) => ({ listing_id: l.id, slots: [] as string[] }));
+    const pick = pickBest(top, none, ["2026-12-26", "2026-12-27"]);
+    expect(pick.fallback_date! > "2026-12-27").toBe(true);
+    expect(pick.slots.every((s) => s.startsWith(pick.fallback_date!))).toBe(true);
+    expect(pick.reason).toContain("Ngày gần nhất còn lịch");
+    expect(pickBest(top, none, null).best).toBeNull();
   });
 });

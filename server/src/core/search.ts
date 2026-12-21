@@ -111,24 +111,48 @@ export function rank(list: View[], brief: TSearchBrief, topN: number): View[] {
   return [...list].sort((a, b) => score(a) - score(b) || a.id.localeCompare(b.id)).slice(0, topN);
 }
 
-/** Slot trống (đã bỏ slot qua và slot đã đặt ở repo), lọc theo ngày nếu có. */
-export function freeSlots(l: View, date: string | null): string[] {
-  return l.viewing_slots.filter((s) => !date || vnDateOf(s) === date).sort();
+/** Slot trống (đã bỏ slot qua và slot đã đặt ở repo), lọc theo các ngày xem nếu có. */
+export function freeSlots(l: View, dates: string[] | null): string[] {
+  return l.viewing_slots.filter((s) => !dates || dates.includes(vnDateOf(s))).sort();
 }
 
-/** Căn đầu tiên trong top có lịch trống ngày xem. Căn đầu không có thì chọn căn kế và nêu lý do. */
-export function pickBest(top: View[], slots: { listing_id: string; slots: string[] }[], date: string | null):
-  { best: View | null; slots: string[]; reason: string } {
+/** "ngày T7 26/12", "T7 26/12 hoặc CN 27/12" */
+export function datesLabel(dates: string[] | null): string {
+  if (!dates?.length) return "";
+  return dates.length === 1 ? `ngày ${formatDate(dates[0])}` : dates.map(formatDate).join(" hoặc ");
+}
+
+/**
+ * Căn đầu tiên trong top có lịch trống trong các ngày xem. Căn đầu không có thì chọn căn kế và nêu lý do.
+ * Không căn nào có lịch trong các ngày đó: lấy ngày gần nhất (sau đó) còn lịch và nói rõ.
+ */
+export function pickBest(top: View[], slots: { listing_id: string; slots: string[] }[], dates: string[] | null):
+  { best: View | null; slots: string[]; reason: string; fallback_date?: string } {
+  const label = datesLabel(dates);
+  const on = label ? ` ${label}` : "";
   const skipped: string[] = [];
   for (const l of top) {
     const s = slots.find((x) => x.listing_id === l.id)?.slots ?? [];
     if (s.length > 0) {
       const reason = skipped.length
-        ? `${skipped.join(", ")} không còn lịch trống${date ? ` ngày ${formatDate(date)}` : ""} nên chọn ${l.id}.`
-        : `${l.id} xếp đầu và còn lịch trống${date ? ` ngày ${formatDate(date)}` : ""}.`;
+        ? `${skipped.join(", ")} không còn lịch trống${on} nên chọn ${l.id}.`
+        : `${l.id} xếp đầu và còn lịch trống${on}.`;
       return { best: l, slots: s, reason };
     }
     skipped.push(l.id);
   }
-  return { best: null, slots: [], reason: top.length ? `Không căn nào trong top còn lịch trống${date ? ` ngày ${formatDate(date)}` : ""}.` : "Chưa có căn nào để chọn." };
+  if (!top.length) return { best: null, slots: [], reason: "Chưa có căn nào để chọn." };
+  if (dates?.length) {
+    const last = [...dates].sort().at(-1)!;
+    const later = top.flatMap((l) => freeSlots(l, null).filter((s) => vnDateOf(s) > last));
+    if (later.length) {
+      const day = vnDateOf(later.sort()[0]);
+      const best = top.find((l) => freeSlots(l, [day]).length)!;
+      return {
+        best, slots: freeSlots(best, [day]), fallback_date: day,
+        reason: `Không căn nào trong top còn lịch trống${on}. Ngày gần nhất còn lịch là ${formatDate(day)}, đề xuất ${best.id}.`,
+      };
+    }
+  }
+  return { best: null, slots: [], reason: `Không căn nào trong top còn lịch trống${on}.` };
 }

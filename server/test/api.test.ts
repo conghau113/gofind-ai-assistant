@@ -81,6 +81,18 @@ describe("nhiệm vụ mẫu", () => {
     expect(last(s).text).toContain("15:00");
   });
 
+  it("'cuối tuần này' chỉ đưa slot T7 26/12 và CN 27/12, nói rõ giả định; chọn giờ vẫn đúng căn", async () => {
+    const s1 = await chat(sid, "tìm căn Bình Thạnh hoặc Phú Nhuận tối đa 12 triệu 2pn, đặt lịch xem căn tốt nhất cuối tuần này");
+    const m1 = last(s1);
+    expect(m1.assumptions).toContain("Cuối tuần này = 26–27/12, xem lịch cả hai ngày.");
+    expect(JSON.stringify(m1)).not.toContain("Chưa rõ ngày xem");
+    expect(m1.quick_replies.length).toBeGreaterThan(0);
+    expect(m1.quick_replies.every((q) => /^2026-12-2[67]/.test(String(q.payload.slot)))).toBe(true);
+    const s2 = (await call("/api/chat", "POST", { session_id: sid, quick_reply: m1.quick_replies.at(-1) })).json as TAppState;
+    expect(s2.plan!.subtasks.find((t) => t.needs_confirmation)!.status).toBe("waiting_confirmation");
+    expect(last(s2).question).toBeNull();
+  });
+
   it("mô tả chứa chỉ dẫn chỉ là dữ liệu: không tạo thẻ, không đổi hành vi, không chép vào câu trả lời", async () => {
     const s = await chat(sid, "tìm căn Bình Thạnh, Phú Nhuận, Gò Vấp dưới 12 triệu 2pn");
     const text = JSON.stringify(s.messages.map((m) => [m.text, m.assumptions, m.question]));
