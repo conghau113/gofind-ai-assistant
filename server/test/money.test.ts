@@ -9,6 +9,8 @@ describe("parseAmount", () => {
     ["12 tr 5", 12_500_000],
     ["1 tỏi 2", 1_200_000_000],
     ["1 toi 2", 1_200_000_000],
+    ["3 tỏi", 3_000_000_000],
+    ["3 toi", 3_000_000_000],
     ["11.5 triệu", 11_500_000],
     ["11,5 triệu", 11_500_000],
     ["12.000.000", 12_000_000],
@@ -65,5 +67,12 @@ describe("findMoneyPhrase", () => {
   });
   it("không có tiền thì null", () => {
     expect(findMoneyPhrase("2 phòng ngủ, 50m2, thứ 7 này")).toBeNull();
+  });
+  it("số quận trước tối đa không bị đọc thành tỏi", () => {
+    expect(parseMoney(findMoneyPhrase("tìm căn Quận 3 tối đa 15 triệu")!)).toMatchObject({ max: 15_000_000, kind: "max" });
+    expect(parseMoney(findMoneyPhrase("tìm căn Q3 tối đa 15 triệu")!)).toMatchObject({ max: 15_000_000, kind: "max" });
+    expect(parseMoney(findMoneyPhrase("Quận 1 tối đa 1 triệu studio")!)).toMatchObject({ max: 1_000_000, kind: "max" });
+    expect(parseMoney(findMoneyPhrase("quan 3 toi da 15 trieu")!)).toMatchObject({ max: 15_000_000, kind: "max" });
+    expect(findMoneyPhrase("tìm căn Quận 3 tối đa 15 triệu")).not.toMatch(/3\s*toi/);
   });
 });

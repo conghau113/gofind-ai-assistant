@@ -78,6 +78,10 @@ Không còn là giả định.
 - **Phủ câu**: sau khi luật rút goal và tiêu chí, phần chữ còn lại (không phải từ đệm) làm `complete = false`. Không hard-code hai câu thử; giám khảo đổi câu vẫn đi qua cùng một bước kiểm.
 - **Tiền viết bằng chữ**: code nhận "chục củ", "mười triệu", "mười lăm triệu", "hai củ rưỡi". Model vẫn chỉ trả chuỗi gốc; `money.ts` chuẩn hoá. "mười triệu" trước đây test cố ý trả null; nay hiểu là 10 triệu vì người dùng và model đều có thể trả cụm này.
 
+### Giả định sau khi sửa `tối đa` (21/12, tối)
+
+- **`toi` không phải đơn vị tỷ khi đứng trước `da`**. "Quận 3 tối đa 15 triệu" / "Q3 toi da 15 trieu" lấy 15 triệu, giữ khu vực. "3 tỏi", "3 toi", "1 tỏi 2" vẫn là tỷ. Không hard-code tên quận.
+
 ### Giả định sau khi thử model thật (21/12, tối)
 
 - **Kiểm tra kết nối hiện lý do của provider**, chỉ riêng lần này. Prompt kiểm tra chỉ là "ping", không có dữ liệu người dùng. Chỉ lấy `error.message` (dạng object hoặc mảng như Gemini); che khoá, mọi chuỗi chữ+số liền từ 16 ký tự, và SĐT; cắt 300 ký tự. Lỗi trong lượt chat vẫn chỉ hiện câu do code soạn theo mã HTTP. Lý do: lỗi 404 của Gemini ("model không còn mở cho người dùng mới, dùng model X") trước đây chỉ hiện "sai base URL hoặc tên model", người cài không biết phải sửa gì.
@@ -100,7 +104,6 @@ Không còn là giả định.
 
 ## Phần còn thiếu (theo ưu tiên)
 
-1. **Bắt buộc:** câu dạng `Quận N tối đa X triệu` bị đọc N tỷ và mất khu vực (`money.ts`: `tối`/`toi` trùng đơn vị `tỏi`). Sửa parser + test, không hard-code tên quận.
-2. `ALLOW_PRIVATE_BASE_URL` được ghi ở compose và giả định 2 nhưng code không đọc. Hoặc làm biến, hoặc bỏ dòng compose và sửa DECISIONS cho khớp README.
-3. Cache `Understanding` trong phiên chưa làm.
-4. Các lỗi nhỏ còn lại ghi ở `PROGRESS.md` (gửi tin chỉ thấy qua audit, sample-log 0 lần gọi, ROUTES test rỗng, ô nhập mất chữ khi lỗi mạng).
+1. `ALLOW_PRIVATE_BASE_URL` được ghi ở compose và giả định 2 nhưng code không đọc. Hoặc làm biến, hoặc bỏ dòng compose và sửa DECISIONS cho khớp README.
+2. Cache `Understanding` trong phiên chưa làm.
+3. Các lỗi nhỏ còn lại ghi ở `PROGRESS.md` (gửi tin chỉ thấy qua audit, sample-log 0 lần gọi, ROUTES test rỗng, ô nhập mất chữ khi lỗi mạng).

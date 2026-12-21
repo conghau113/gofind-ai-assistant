@@ -89,6 +89,9 @@ describe("rules", () => {
     expect(parseRules("căn L001 cách trường RMIT bao xa?").complete).toBe(true);
     expect(parseRules("tầm chục củ").complete).toBe(true);
     expect(values("tầm chục củ").v.budget_max).toBe(10_000_000);
+    const q3 = values("tìm căn Quận 3 tối đa 15 triệu");
+    expect(q3.v).toMatchObject({ areas: ["Quận 3"], budget_max: 15_000_000 });
+    expect(parseRules("tìm căn Quận 3 tối đa 15 triệu").complete).toBe(true);
   });
 
   it("luật hiểu một phần thì complete=false, còn cụm chưa giải thích", () => {

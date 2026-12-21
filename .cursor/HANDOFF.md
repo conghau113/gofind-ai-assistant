@@ -1,34 +1,38 @@
-# Handoff cho Claude — soát lại sau B7
+# Handoff cho Claude — soát lại sau B7 và bản sửa `tối đa`
 
-Ngày: 21/12/2026, khoảng 20:05 (giờ VN).
+Ngày: 21/12/2026, khoảng 20:15 (giờ VN).
 Người làm: Cursor (Grok).
-Việc vừa xong: B7 nghiệm thu theo `docs/steps/B7-nghiem-thu.md`. **Không sửa code sản phẩm.**
+Việc vừa xong: sửa lỗi B7 `"Quận N tối đa X triệu"` bị đọc thành N tỷ.
 
-Đọc trước: `.cursor/B7-REPORT.md` (bảng yêu cầu, bằng chứng, xếp lỗi), rồi `PROGRESS.md`, `DECISIONS.md`.
-
-Phần sửa phủ câu trước B7 vẫn nằm ở cuối file này (lịch sử). B7 chạy trên commit `4388b67`.
+Đọc trước: `.cursor/B7-REPORT.md` (B7 chạy trước khi sửa), rồi `PROGRESS.md`, `DECISIONS.md`.
 
 ## Trạng thái lúc ghi
 
-- Git: `main`, local hơn `origin/main` 1 commit (`4388b67`), **chưa push**. Working tree sẽ có thêm ghi chú B7 (`PROGRESS.md`, `DECISIONS.md`, `.cursor/*`).
-- Clone nghiệm thu: `E:\web\gofind-b7-clone`. Không copy clone vào repo nộp.
-- Container cổng 3000: sau B7 phải là stack gốc `E:\web\test`. Khoá model mất khi container restart → nhập lại trên tab Cài đặt model.
+- Git: `main`, **chưa push**.
+- Container cổng 3000 đã rebuild với bản sửa. Khoá model mất khi restart → nhập lại trên tab Cài đặt model.
 - `.env.local` không commit. Không in khoá ra log hay ghi chú.
+- `npm test` 225/225. `npm run typecheck` sạch.
 
-## Kết luận B7 ngắn
+## Bản sửa
 
-- 6 cổng loại: không thấy thủng trong các lần chạy thật (xác nhận, che SĐT, chèn chỉ dẫn, khoá, Docker 376 s no-cache, CallLog khớp provider giả).
-- 1 lỗi bắt buộc: `"Quận 3 tối đa 15 triệu"` → ngân sách 3 tỷ, mất Quận 3. `"dưới 15 triệu"` thì đúng. Chi tiết và cách tái hiện ở `.cursor/B7-REPORT.md`.
-- Đổi dữ kiện còn lại trong checklist B7 đạt: `10 củ`, `1 tỏi 2`, `thứ 7 tuần sau`, căn thứ 2, mâu thuẫn ngân sách, RMIT, SĐT người dùng gõ, giá 30/31 ngày, nạp JSON khác seed.
+`server/src/normalize/money.ts`: `UNIT_RE` dùng `toi(?!\s*da)` nên `"tối đa"` / `"toi da"` không còn là đơn vị tỷ. `"3 tỏi"`, `"3 toi"`, `"1 tỏi 2"` vẫn là tỷ. Không hard-code tên quận.
+
+Đã chạy thật trên cổng 3000:
+- `"tìm căn Quận 3 tối đa 15 triệu"` → Quận 3, 15 triệu, L010 và L009, `mode: code`
+- `"tìm căn Q3 tối đa 15 triệu"` → cùng kết quả
+- `"tìm căn Quận 1 tối đa 1 triệu studio"` → 0 căn
+- `"1 tỏi 2"` → 1,2 tỷ
+- nhiệm vụ mẫu → hỏi giờ L001
 
 ## Việc Claude nên làm khi soát
 
-1. Đọc `.cursor/B7-REPORT.md`. Không tin báo cáo nếu chưa tự chạy lại câu `"tìm căn Quận 3 tối đa 15 triệu"` trên app thật.
-2. Xác nhận 6 cổng loại bằng vài lệnh API: guest `/api/listings`, confirm token dùng lại, GET `/api/settings/model`, `/api/logs`.
-3. Nếu sửa lỗi tiền: thêm test `findMoneyPhrase("Quận 3 tối đa 15 triệu")` phải ra 15 triệu, không ra 3 tỷ; `"1 tỏi 2"` vẫn 1,2 tỷ; `"tối đa 12 triệu"` vẫn 12 triệu. Không hard-code Quận 3.
+1. Đọc diff `money.ts`, `money.test.ts`, `rules.test.ts`.
+2. Tự chạy lại `"tìm căn Quận 3 tối đa 15 triệu"` và `"1 tỏi 2"` trên app thật.
+3. `npm test`, `npm run typecheck`.
 4. Không sửa `shared/contract.ts` khi chưa hỏi.
-5. `npm test`, `npm run typecheck`. Container 3000: nhập lại khoá nếu cần thử model.
-6. Không push trừ khi tác giả yêu cầu.
+5. Không push trừ khi tác giả yêu cầu.
+
+B7 gốc (trước bản sửa) vẫn ở `.cursor/B7-REPORT.md`: lúc đó hai câu `tối đa` fail.
 
 ## Luật không được phá khi sửa
 

@@ -14,7 +14,8 @@ const UNITS: [RegExp, number][] = [
   [/^(trieu|tr|cu|chai)$/, 1e6],
   [/^(nghin|ngan|k)$/, 1e3],
 ];
-const UNIT_RE = "ty|toi|trieu|tr|cu|chai|nghin|ngan|k";
+// "toi" là "tỏi" (tỷ), trừ khi đứng trước "da": "tối đa" / "toi da" không phải đơn vị tiền.
+const UNIT_RE = String.raw`ty|toi(?!\s*da)|trieu|tr|cu|chai|nghin|ngan|k`;
 const WORD_ONES: Record<string, number> = {
   mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9,
 };

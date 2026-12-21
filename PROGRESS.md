@@ -88,11 +88,15 @@
   - UI clone: Reset, đặt giờ, mã T1, nhiệm vụ mẫu, tab Kế hoạch, chọn giờ, thẻ xác nhận, đặt L001, Nhật ký/audit, Cài đặt model, Nạp JSON, đổi vai, Phiên mới giữ Brief renter.
   - Báo cáo đầy đủ: `.cursor/B7-REPORT.md`. Handoff Claude: `.cursor/HANDOFF.md`.
 
+- **Sửa `Quận N tối đa`** (21/12, khoảng 20:15, Cursor)
+  - `server/src/normalize/money.ts`: đơn vị `toi` không khớp khi đứng trước `da`, nên `"tối đa"` / `"toi da"` không còn bị đọc thành `tỏi`.
+  - Test: `money.test.ts` (Quận 3 / Q3 / không dấu / Quận 1 studio), `rules.test.ts` (Quận 3 + 15 triệu, `complete`). `"3 tỏi"`, `"1 tỏi 2"` vẫn là tỷ.
+  - Đã kiểm: `npm test` 225/225, `npm run typecheck` sạch. Container 3000 rebuild. Chạy thật: `"tìm căn Quận 3 tối đa 15 triệu"` → Quận 3, 15 triệu, L010/L009; `"Quận 1 tối đa 1 triệu studio"` → 0 căn; `"1 tỏi 2"` vẫn 1,2 tỷ; nhiệm vụ mẫu vẫn hỏi giờ L001.
+
 ## Đang dở
-- Chưa có. B7 đã chạy xong phần nghiệm thu. Lỗi `"Quận N tối đa"` chưa sửa (B7 cấm sửa code).
+- Chưa có.
 
 ## Lỗi còn lại / chưa làm (đúng phạm vi bước sau)
-- **Bắt buộc, chưa sửa:** `"Quận 3 tối đa 15 triệu"` / `"Q3 tối đa 15 triệu"` bị `findMoneyPhrase` đọc `"3 toi"` thành 3 tỷ, mất khu vực. `"dưới 15 triệu"` thì đúng. Xem `server/src/normalize/money.ts` (`UNIT_RE` có `toi`, `fold` biến `tối` thành `toi`).
 - Khi trả lời bằng tham chiếu căn ("đặt lịch xem căn L001" rồi chọn giờ), câu trả lời gọn vẫn kèm một thẻ tin của căn đó (từ bước resolve_ref). Không sai, chỉ hơi thừa.
 - Gửi tin thật chỉ ghi vào bảng `sent_messages`; UI chỉ thấy qua audit (`send_message.confirm`), chưa có bảng riêng.
 - `docs/sample-log.json` vẫn là bản chạy không model (nhiệm vụ mẫu 0 lần gọi). Số đo thật với Gemini đã ghi ở ARCHITECTURE mục 5; nếu muốn mẫu có lần gọi thật thì chạy lại với khoá và tải lại nhật ký.
@@ -121,4 +125,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-Claude soát `.cursor/B7-REPORT.md` và `.cursor/HANDOFF.md`. Ưu tiên sửa lỗi `"Quận N tối đa"` rồi chạy lại hai câu fail. Container cổng 3000 cần stack gốc `E:\web\test` và nhập lại khoá trên tab Cài đặt model.
+Claude soát `.cursor/B7-REPORT.md`, `.cursor/HANDOFF.md` và bản sửa `tối đa`. Container cổng 3000 đã rebuild; nhập lại khoá trên tab Cài đặt model nếu cần thử Gemini.
