@@ -4,7 +4,7 @@ import { addDays, formatDate, now, vnDate } from "../clock.ts";
 import { activeAreas, resolvePlace } from "../data/repo.ts";
 import { parseDateTime } from "../normalize/date.ts";
 import { parseMoney } from "../normalize/money.ts";
-import { fold, formatVnd } from "../normalize/text.ts";
+import { fold, formatVnd, resolveKnownArea } from "../normalize/text.ts";
 import type { BriefUpdate, Key } from "../core/brief.ts";
 
 export type Ambiguity = { key: Key; raw: string; candidates: unknown[]; reason: string };
@@ -31,7 +31,7 @@ function areaList(raw: string): { found: string[]; unknown: string[] } {
   const unknown: string[] = [];
   for (const part of fold(raw).split(/\s*(?:,|\/|\bhoac\b|\bhay\b|\bva\b|\bvoi\b)\s*/).filter(Boolean)) {
     const p = part.replace(/^(o|khu|khu vuc|quanh)\s+/, "").replace(/^q\.?\s*(\d+)$/, "quan $1");
-    const hit = known.find((a) => fold(a) === p);
+    const hit = resolveKnownArea(p, known);
     if (hit) found.push(hit);
     else unknown.push(part);
   }

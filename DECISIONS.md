@@ -82,6 +82,10 @@ Không còn là giả định.
 
 - **`toi` không phải đơn vị tỷ khi đứng trước `da`**. "Quận 3 tối đa 15 triệu" / "Q3 toi da 15 trieu" lấy 15 triệu, giữ khu vực. "3 tỏi", "3 toi", "1 tỏi 2" vẫn là tỷ. Không hard-code tên quận.
 
+### Giả định sau khi khớp khu vực nói tắt (21/12, tối)
+
+- **Khu vực lấy từ dữ liệu đã nạp, không hard-code tên quận.** `"Quận Cầu Giấy"` trong tin khớp câu `"Cầu Giấy"` và ngược lại `"Bình Thạnh"` khớp `"Quận Bình Thạnh"`. Bỏ tiền tố `quận`/`q.`/`tp.`/`thành phố`/`huyện`/`thị xã` chỉ khi phần còn lại không phải số đứng một mình: `"Quận 3"` không thành `"3"`. Trùng đúng chữ được ưu tiên. Luật và bước chuẩn hoá model dùng chung `areaMatchKeys` / `resolveKnownArea`.
+
 ### Giả định sau khi thử model thật (21/12, tối)
 
 - **Kiểm tra kết nối hiện lý do của provider**, chỉ riêng lần này. Prompt kiểm tra chỉ là "ping", không có dữ liệu người dùng. Chỉ lấy `error.message` (dạng object hoặc mảng như Gemini); che khoá, mọi chuỗi chữ+số liền từ 16 ký tự, và SĐT; cắt 300 ký tự. Lỗi trong lượt chat vẫn chỉ hiện câu do code soạn theo mã HTTP. Lý do: lỗi 404 của Gemini ("model không còn mở cho người dùng mới, dùng model X") trước đây chỉ hiện "sai base URL hoặc tên model", người cài không biết phải sửa gì.
@@ -101,6 +105,7 @@ Không còn là giả định.
 - Claude lập kế hoạch các bước (`docs/steps/`), Claude Code viết code và tài liệu theo từng bước, tác giả duyệt và chịu trách nhiệm về mọi dòng code nộp.
 - Cursor (Grok) kiểm tra B6, sửa lỗi luật hiểu một phần câu rồi bỏ sót ý, ghi chú ở `.cursor/HANDOFF.md` để Claude soát lại.
 - Cursor (Grok) chạy B7 nghiệm thu trên clone sạch, không sửa code sản phẩm. Báo cáo ở `.cursor/B7-REPORT.md`.
+- Cursor (Grok) sửa `"Quận N tối đa"` bị đọc thành tỷ, rồi khớp tên khu vực nói tắt với `area` đã nạp. Ghi chú soát: `.cursor/HANDOFF.md`.
 
 ## Phần còn thiếu (theo ưu tiên)
 

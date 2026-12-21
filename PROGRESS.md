@@ -93,6 +93,13 @@
   - Test: `money.test.ts` (Quận 3 / Q3 / không dấu / Quận 1 studio), `rules.test.ts` (Quận 3 + 15 triệu, `complete`). `"3 tỏi"`, `"1 tỏi 2"` vẫn là tỷ.
   - Đã kiểm: `npm test` 225/225, `npm run typecheck` sạch. Container 3000 rebuild. Chạy thật: `"tìm căn Quận 3 tối đa 15 triệu"` → Quận 3, 15 triệu, L010/L009; `"Quận 1 tối đa 1 triệu studio"` → 0 căn; `"1 tỏi 2"` vẫn 1,2 tỷ; nhiệm vụ mẫu vẫn hỏi giờ L001.
 
+- **Khớp tên khu vực nói tắt** (21/12, khoảng 20:45, Cursor)
+  - `server/src/normalize/text.ts`: thêm `areaMatchKeys()` và `resolveKnownArea()`. Bỏ tiền tố `quận` / `q.` / `tp.` / `thành phố` / `huyện` / `thị xã` để `"Quận Cầu Giấy"` khớp `"Cầu Giấy"`. `"Quận 3"` vẫn chỉ thêm `q3`/`q 3`, không rút thành `"3"`. Ưu tiên trùng đúng chữ.
+  - `server/src/nlu/rules.ts`: `areaVariants()` dùng `areaMatchKeys`; wipe cụm dài trước; sau khi đã nhận khu vực thì bỏ chữ tiền tố còn sót (`quan`, `tp`...).
+  - `server/src/nlu/normalize.ts`: `areaList()` dùng `resolveKnownArea`, nên model trả `"Cầu Giấy"` cũng gắn được area đã nạp.
+  - Test: `rules.test.ts` — nạp tin `area: "Quận Cầu Giấy"`, câu `"tìm căn Cầu Giấy dưới 8 triệu"`; `"Quận Bình Thạnh"` khớp seed `"Bình Thạnh"`; `"tìm căn 3"` không thành Quận 3.
+  - Đã kiểm: `npm test` 226/226, `npm run typecheck` sạch. Container 3000 rebuild. Chạy thật: nạp 1 tin `Quận Cầu Giấy` → `"tìm căn Cầu Giấy dưới 8 triệu"` ra CG1, `mode: code`; tên đủ cũng ra CG1. Seed: `"Quận 3 tối đa 15 triệu"` vẫn L010/L009; `"Quận Bình Thạnh"` → Bình Thạnh; `"tìm căn 3 dưới 15 triệu"` hỏi khu vực; nhiệm vụ mẫu vẫn hỏi giờ L001. Đã nạp lại seed 24 tin. Khoá model mất khi restart container.
+
 ## Đang dở
 - Chưa có.
 
@@ -125,4 +132,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-Claude soát `.cursor/B7-REPORT.md`, `.cursor/HANDOFF.md` và bản sửa `tối đa`. Container cổng 3000 đã rebuild; nhập lại khoá trên tab Cài đặt model nếu cần thử Gemini.
+Claude soát `.cursor/B7-REPORT.md`, `.cursor/HANDOFF.md`, bản sửa `tối đa` và khớp khu vực nói tắt. Container cổng 3000 đã rebuild; nhập lại khoá trên tab Cài đặt model nếu cần thử Gemini.

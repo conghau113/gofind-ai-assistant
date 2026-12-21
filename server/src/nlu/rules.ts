@@ -4,7 +4,7 @@ import type { TUnderstanding } from "../../../shared/contract.ts";
 import { activeAreas, places } from "../data/repo.ts";
 import { parseDateTime } from "../normalize/date.ts";
 import { findMoneyPhrase, parseMoney } from "../normalize/money.ts";
-import { fold } from "../normalize/text.ts";
+import { areaMatchKeys, fold } from "../normalize/text.ts";
 
 type Goal = TUnderstanding["goals"][number];
 type Criterion = TUnderstanding["criteria"][number];
@@ -21,19 +21,16 @@ const UNSUPPORTED: [RegExp, string][] = [
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Các cách gọi một khu vực: "Quận 3" -> "quan 3", "q3", "q 3", "q.3" */
+/** Các cách gọi một khu vực: "Quận 3" -> "quan 3", "q3"; "Quận Cầu Giấy" -> thêm "cau giay". */
 function areaVariants(area: string): string[] {
-  const f = fold(area);
-  const v = [f];
-  const m = f.match(/^quan (\d+)$/);
-  if (m) v.push(`q${m[1]}`, `q ${m[1]}`, `q.${m[1]}`, `q. ${m[1]}`);
-  return v;
+  return areaMatchKeys(area);
 }
 
 function findAreas(s: string): string[] {
   const found: { area: string; idx: number }[] = [];
   for (const { area } of activeAreas()) {
-    for (const v of areaVariants(area)) {
+    const variants = areaVariants(area).slice().sort((a, b) => b.length - a.length);
+    for (const v of variants) {
       const m = s.match(new RegExp(`(^|[^a-z0-9])${escapeRe(v)}(?![a-z0-9])`));
       if (m) {
         found.push({ area, idx: m.index ?? 0 });
@@ -132,8 +129,10 @@ export function leftoverPhrases(text: string, understood?: TUnderstanding): stri
     for (const x of understood.unsupported) s = wipePhrase(s, x);
     if (understood.criteria.some((c) => c.key === "areas")) {
       for (const { area } of activeAreas()) {
-        for (const v of areaVariants(area)) s = wipePhrase(s, v);
+        const variants = areaVariants(area).slice().sort((a, b) => b.length - a.length);
+        for (const v of variants) s = wipePhrase(s, v);
       }
+      s = wipe(s, /\b(?:quan|huyen|thi xa|thanh pho|tp)\b/g);
     }
   } else {
     const money = findMoneyPhrase(text);

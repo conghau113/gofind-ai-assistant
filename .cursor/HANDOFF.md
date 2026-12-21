@@ -1,38 +1,54 @@
-# Handoff cho Claude — soát lại sau B7 và bản sửa `tối đa`
+# Handoff cho Claude — soát bản sửa `tối đa` và khớp khu vực nói tắt
 
-Ngày: 21/12/2026, khoảng 20:15 (giờ VN).
+Ngày: 21/12/2026, khoảng 20:45 (giờ VN).
 Người làm: Cursor (Grok).
-Việc vừa xong: sửa lỗi B7 `"Quận N tối đa X triệu"` bị đọc thành N tỷ.
+Việc vừa xong: khớp tên khu vực nói tắt với `area` trong dữ liệu đã nạp.
 
-Đọc trước: `.cursor/B7-REPORT.md` (B7 chạy trước khi sửa), rồi `PROGRESS.md`, `DECISIONS.md`.
+Đọc trước: `.cursor/B7-REPORT.md` (B7 chạy trước mọi bản sửa sau nghiệm thu), rồi `PROGRESS.md`, `DECISIONS.md`.
 
 ## Trạng thái lúc ghi
 
 - Git: `main`, **chưa push**.
-- Container cổng 3000 đã rebuild với bản sửa. Khoá model mất khi restart → nhập lại trên tab Cài đặt model.
+- Container cổng 3000 đã rebuild với bản khớp khu vực. Khoá model mất khi restart → nhập lại trên tab Cài đặt model.
 - `.env.local` không commit. Không in khoá ra log hay ghi chú.
-- `npm test` 225/225. `npm run typecheck` sạch.
+- `npm test` 226/226. `npm run typecheck` sạch.
+- Seed đã nạp lại: 24 tin, 4 places, mock, chưa có khoá.
 
-## Bản sửa
+## Bản sửa khu vực (mới)
 
-`server/src/normalize/money.ts`: `UNIT_RE` dùng `toi(?!\s*da)` nên `"tối đa"` / `"toi da"` không còn là đơn vị tỷ. `"3 tỏi"`, `"3 toi"`, `"1 tỏi 2"` vẫn là tỷ. Không hard-code tên quận.
+Trước đây luật và `areaList` chỉ khớp đúng chữ `area` đã nạp (cộng `Quận N` ↔ `QN`). Nạp `"Quận Cầu Giấy"` rồi hỏi `"Cầu Giấy"` thì `areas` trống, leftover còn tên quận, app hỏi lại khu vực.
+
+| File | Việc |
+|---|---|
+| `server/src/normalize/text.ts` | `areaMatchKeys()`, `resolveKnownArea()`. Bỏ tiền tố hành chính; không rút `"Quận 3"` thành `"3"`. Ưu tiên trùng đúng chữ. |
+| `server/src/nlu/rules.ts` | `areaVariants()` gọi `areaMatchKeys`. Wipe cụm dài trước. Khi đã có tiêu chí khu vực, bỏ chữ tiền tố sót (`quan`, `tp`...). |
+| `server/src/nlu/normalize.ts` | `areaList()` gọi `resolveKnownArea` cho cả câu model. |
+| `server/test/rules.test.ts` | Nạp `Quận Cầu Giấy`; `"Cầu Giấy"` và raw model; `"Quận Bình Thạnh"`; `"tìm căn 3"` không ra Quận 3. |
+
+Không hard-code tên quận. Không sửa `shared/contract.ts`.
 
 Đã chạy thật trên cổng 3000:
-- `"tìm căn Quận 3 tối đa 15 triệu"` → Quận 3, 15 triệu, L010 và L009, `mode: code`
-- `"tìm căn Q3 tối đa 15 triệu"` → cùng kết quả
-- `"tìm căn Quận 1 tối đa 1 triệu studio"` → 0 căn
-- `"1 tỏi 2"` → 1,2 tỷ
-- nhiệm vụ mẫu → hỏi giờ L001
+- Nạp 1 tin `area: "Quận Cầu Giấy"`, giá 7 triệu. `"tìm căn Cầu Giấy dưới 8 triệu"` → Brief `Quận Cầu Giấy`, 8 triệu, tin CG1, `mode: code`.
+- Cùng dữ liệu, `"tìm căn Quận Cầu Giấy dưới 8 triệu"` → cùng kết quả.
+- Nạp lại seed. `"tìm căn Quận 3 tối đa 15 triệu"` → Quận 3, 15 triệu, L010 và L009.
+- `"tìm căn Quận Bình Thạnh tối đa 12 triệu"` → Bình Thạnh.
+- `"tìm căn 3 dưới 15 triệu"` → không gắn Quận 3, hỏi khu vực.
+- Nhiệm vụ mẫu → hỏi giờ L001, chưa tạo thẻ.
+
+## Bản sửa `tối đa` (trước đó, ~20:15)
+
+`server/src/normalize/money.ts`: `UNIT_RE` dùng `toi(?!\s*da)` nên `"tối đa"` / `"toi da"` không còn là đơn vị tỷ. `"3 tỏi"`, `"3 toi"`, `"1 tỏi 2"` vẫn là tỷ.
 
 ## Việc Claude nên làm khi soát
 
-1. Đọc diff `money.ts`, `money.test.ts`, `rules.test.ts`.
-2. Tự chạy lại `"tìm căn Quận 3 tối đa 15 triệu"` và `"1 tỏi 2"` trên app thật.
-3. `npm test`, `npm run typecheck`.
-4. Không sửa `shared/contract.ts` khi chưa hỏi.
-5. Không push trừ khi tác giả yêu cầu.
+1. Đọc diff `text.ts`, `rules.ts`, `normalize.ts`, `rules.test.ts`.
+2. Tự nạp JSON có `area` dạng `"Quận …"` / `"TP. …"` rồi hỏi tên ngắn.
+3. Chạy lại `"tìm căn Quận 3 tối đa 15 triệu"`, `"1 tỏi 2"`, nhiệm vụ mẫu.
+4. `npm test`, `npm run typecheck`.
+5. Không sửa `shared/contract.ts` khi chưa hỏi.
+6. Không push trừ khi tác giả yêu cầu.
 
-B7 gốc (trước bản sửa) vẫn ở `.cursor/B7-REPORT.md`: lúc đó hai câu `tối đa` fail.
+B7 gốc vẫn ở `.cursor/B7-REPORT.md`.
 
 ## Luật không được phá khi sửa
 

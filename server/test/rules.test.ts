@@ -92,6 +92,29 @@ describe("rules", () => {
     const q3 = values("tìm căn Quận 3 tối đa 15 triệu");
     expect(q3.v).toMatchObject({ areas: ["Quận 3"], budget_max: 15_000_000 });
     expect(parseRules("tìm căn Quận 3 tối đa 15 triệu").complete).toBe(true);
+    expect(values("tìm căn Quận Bình Thạnh tối đa 12 triệu").v.areas).toEqual(["Bình Thạnh"]);
+    expect(parseRules("tìm căn Quận Bình Thạnh tối đa 12 triệu").complete).toBe(true);
+    expect(values("tìm căn 3 dưới 15 triệu").v.areas).toBeUndefined();
+  });
+
+  it("khu vực nói tắt khớp area dài trong dữ liệu đã nạp", () => {
+    const base = seedData().listings[0] as object;
+    importData({
+      mode: "replace",
+      data: {
+        places: [],
+        listings: [{ ...base, id: "CG1", area: "Quận Cầu Giấy", price_vnd: 7_000_000 }],
+      },
+    });
+    const short = values("tìm căn Cầu Giấy dưới 8 triệu");
+    expect(short.v).toMatchObject({ areas: ["Quận Cầu Giấy"], budget_max: 8_000_000 });
+    expect(parseRules("tìm căn Cầu Giấy dưới 8 triệu").complete).toBe(true);
+    expect(values("tìm căn Quận Cầu Giấy dưới 8 triệu").v.areas).toEqual(["Quận Cầu Giấy"]);
+    const modelRaw = normalizeCriteria({
+      goals: ["search"], top_n: null, listing_ref: null, time_raw: null, question: null, unsupported: [],
+      criteria: [{ key: "areas", raw: "Cầu Giấy", op: "set", certainty: "explicit" }],
+    }, "m1");
+    expect(modelRaw.updates.find((x) => x.key === "areas")?.value).toEqual(["Quận Cầu Giấy"]);
   });
 
   it("luật hiểu một phần thì complete=false, còn cụm chưa giải thích", () => {
