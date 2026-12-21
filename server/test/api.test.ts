@@ -170,6 +170,35 @@ describe("phân quyền thật: vai lưu ở server", () => {
   });
 });
 
+describe("mâu thuẫn và tham chiếu khi đổi dữ kiện", () => {
+  it("một tiêu chí mâu thuẫn: hỏi, nêu cả hai giá trị, chưa đổi", async () => {
+    await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ");
+    const s = await chat(sid, "thôi ngân sách 8 triệu thôi");
+    expect(last(s).question).toMatch(/12 triệu.*8 triệu/);
+    expect(s.brief.budget_max.value).toBe(12_000_000);
+  });
+
+  it("một câu đổi từ 2 tiêu chí đã chốt trở lên: dùng giá trị mới, nói rõ cũ → mới, không hỏi dồn", async () => {
+    await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ");
+    const s = await chat(sid, "tìm căn Quận 3 tối đa 15 triệu 1 phòng ngủ");
+    expect(s.brief.areas.value).toEqual(["Quận 3"]);
+    expect(s.brief.budget_max.value).toBe(15_000_000);
+    expect(s.brief.bedrooms.value).toBe(1);
+    expect(s.brief.budget_max.conflict).toBeNull();
+    expect(last(s).assumptions.join(" ")).toMatch(/12 triệu → 15 triệu/);
+    expect(last(s).question ?? "").not.toMatch(/Bạn đã chốt/);
+  });
+
+  it("'căn thứ 2 đi' ở phiên mới chưa có danh sách: tự tìm theo Brief đã lưu rồi lấy căn thứ 2", async () => {
+    await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ");
+    const sid2 = (await call("/api/admin/session", "POST")).json.session_id as string;
+    const s = await chat(sid2, "Căn thứ 2 đi");
+    expect(last(s).text).toMatch(/nhu cầu đã lưu/);
+    expect(last(s).listings).toHaveLength(1);
+    expect(last(s).text).not.toContain("Mình chưa có gì để trả lời");
+  });
+});
+
 describe("Search Brief, phiên mới, Reset", () => {
   it("phiên mới giữ Brief; 'Có căn nào mới không?' không hỏi lại, chỉ trả căn đăng sau mốc", async () => {
     await chat(sid, "tìm căn Bình Thạnh hoặc Phú Nhuận dưới 12 triệu 2pn nuôi mèo");

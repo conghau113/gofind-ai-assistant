@@ -10,7 +10,7 @@ import { maskPhones } from "../normalize/phone.ts";
 import { fold, formatVnd } from "../normalize/text.ts";
 import { normalizeCriteria, type Ambiguity } from "../nlu/normalize.ts";
 import { applyUpdates, getLastChecked, saveBrief, usable } from "./brief.ts";
-import { showValue } from "./clarify.ts";
+import { KEY_LABEL, showValue } from "./clarify.ts";
 import type { Handler, Outputs } from "./executor.ts";
 import type { Kind } from "./planner.ts";
 import { topNFor } from "./planner.ts";
@@ -110,7 +110,7 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
       const n = normalizeCriteria({ ...ctx.understanding, criteria: ctx.apply }, ctx.messageId);
       const r = applyUpdates(ctx.brief, n.updates);
       ctx.brief = r.brief;
-      const { conflicts, kept } = r;
+      const { conflicts, kept, replaced } = r;
       if (n.updates.length) saveBrief(ctx.userId, ctx.brief);
       // chạy tiếp: tiêu chí mơ hồ đã có giá trị (người dùng vừa chọn) thì không hỏi lại
       const ambiguities: Ambiguity[] = n.ambiguities.filter((a) => !(ctx.resume && ctx.brief[a.key].status !== "missing"));
@@ -124,6 +124,7 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
           // giá trị ước chừng không ghi đè giá trị đã chốt: nói rõ là vẫn giữ giá trị cũ
           assumptions: [
             ...n.assumptions.filter((a) => !kept.includes(a.key)).map((a) => a.text),
+            ...(replaced.length ? [`Câu này đổi nhiều tiêu chí đã chốt nên mình dùng giá trị mới: ${replaced.map((x) => `${KEY_LABEL[x.key]} ${showValue(x.key, x.from)} → ${showValue(x.key, ctx.brief[x.key].value)}`).join("; ")}. Muốn giữ giá trị cũ thì sửa ở Search Brief.`] : []),
             ...kept.map((k) => `Vẫn giữ ${showValue(k, ctx.brief[k].value)} đã chốt cho ${k === "budget_max" ? "ngân sách" : "tiêu chí này"}; câu vừa rồi chưa đủ rõ để đổi. Sửa ở Search Brief nếu muốn.`),
           ],
           notes: n.notes, ambiguities, conflicts, kept, time: ctx.chosen.time ?? n.time,
@@ -148,13 +149,21 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
 
     resolve_ref: () => {
       const ref = ctx.chosen.listing_id ?? ctx.understanding.listing_ref ?? "";
-      const id = resolveRef(ref, ctx.lastResults);
+      // Phiên chưa hiện danh sách nào: tự tìm theo Brief đã lưu (code, 0 token) rồi mới lấy "căn thứ N" từ đó
+      let list = ctx.lastResults;
+      let fromBrief = false;
+      if (!list.length) {
+        list = rank(search(ctx.brief).matches, ctx.brief, 5).map((v) => v.id);
+        fromBrief = list.length > 0;
+      }
+      const id = resolveRef(ref, list);
       const l = id ? viewById(id, { landmarkId: usable(ctx.brief, "landmark") }) : null;
       if (!l) {
-        const options = ctx.lastResults.map((x) => viewById(x)).filter((v): v is View => !!v);
+        const options = list.map((x) => viewById(x)).filter((v): v is View => !!v);
         return { status: "waiting_input", output: { options, raw: ref } };
       }
-      return { status: "done", output: { top: [l], listing: l } };
+      const note = fromBrief && !/^l\d/i.test(ref.trim()) ? `Chưa có danh sách nào trong phiên này nên mình tìm theo nhu cầu đã lưu; "${ref}" là ${l.id}.` : null;
+      return { status: "done", output: { top: [l], listing: l, note } };
     },
 
     answer: async (outputs, task) => {

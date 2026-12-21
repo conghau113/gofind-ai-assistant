@@ -65,17 +65,21 @@ const same = (a: unknown, b: unknown) => {
   return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 };
 
-export type ApplyResult = { brief: TSearchBrief; conflicts: Key[]; changed: Key[]; kept: Key[] };
+export type ApplyResult = { brief: TSearchBrief; conflicts: Key[]; changed: Key[]; kept: Key[]; replaced: { key: Key; from: unknown }[] };
 
 /**
  * Áp các giá trị đã chuẩn hoá vào Brief.
  * - inferred không bao giờ tự thành confirmed, và không ghi đè confirmed.
  * - explicit khác giá trị confirmed: op=change thì cập nhật; op=set thì ghi conflict, giữ giá trị cũ.
+ * - MỘT câu mâu thuẫn với từ 2 tiêu chí đã chốt trở lên: coi là yêu cầu tìm mới, dùng giá trị mới và trả
+ *   về `replaced` (kèm giá trị cũ) để câu trả lời nói rõ đã đổi gì. Một mâu thuẫn đơn lẻ vẫn phải hỏi.
  */
 export function applyUpdates(input: TSearchBrief, updates: BriefUpdate[]): ApplyResult {
   const b = structuredClone(input);
-  const res: ApplyResult = { brief: b, conflicts: [], changed: [], kept: [] };
+  const res: ApplyResult = { brief: b, conflicts: [], changed: [], kept: [], replaced: [] };
   const at = toVnIso();
+  const clash = (u: BriefUpdate) => u.op === "set" && u.certainty !== "implied" && b[u.key].status === "confirmed" && !same(b[u.key].value, u.value);
+  const newRequest = new Set(updates.filter(clash).map((u) => u.key)).size >= 2;
   for (const u of updates) {
     const c = b[u.key];
     if (u.op === "remove") {
@@ -97,7 +101,9 @@ export function applyUpdates(input: TSearchBrief, updates: BriefUpdate[]): Apply
       Object.assign(c, { confirmed_at: at, updated_at: at, conflict: null });
       continue;
     }
-    if (confirmed && u.op === "set") {
+    if (confirmed && u.op === "set" && newRequest) {
+      res.replaced.push({ key: u.key, from: c.value });
+    } else if (confirmed && u.op === "set") {
       c.conflict = { value: u.value as never, source_ref: u.source_ref ?? "", detected_at: at };
       res.conflicts.push(u.key);
       continue;

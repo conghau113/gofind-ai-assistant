@@ -130,7 +130,7 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
         modelNote = `Không dùng được model (${r.message}), mình đọc câu bằng luật sẵn có nên có thể sót ý.`;
       }
     } else if (!rules.complete) {
-      mockMode = true;
+      mockMode = !modelReady(); // có model nhưng không gọi (vd câu tài chính bị từ chối) thì vẫn là "code"
       if (rules.leftover.length && refused.length === 0) {
         modelNote = `Mình chưa hiểu hết câu (còn: ${rules.leftover.join(", ")}). Đang dùng phần luật đọc được.`;
       }

@@ -23,7 +23,7 @@ export type Unclear =
 const PRIORITY: Record<Unclear["kind"], number> = { conflict: 1, min_gt_max: 1, ref: 2, time: 2, missing: 3, ambiguous: 4, intent: 5 };
 const MISSING_ORDER = { areas: 0, budget_max: 1, landmark: 2 };
 
-const KEY_LABEL: Record<Key, string> = {
+export const KEY_LABEL: Record<Key, string> = {
   areas: "khu vực", budget_max: "ngân sách tối đa", budget_min: "giá tối thiểu", bedrooms: "số phòng ngủ",
   size_min: "diện tích tối thiểu", pet: "thú nuôi", landmark: "địa điểm mốc", view_date: "ngày xem",
 };
@@ -104,14 +104,19 @@ function quickRepliesFor(u: Unclear, brief: TSearchBrief): { question: string; r
   }
 }
 
-function assumptionFor(u: Unclear): string | null {
+function assumptionFor(u: Unclear, brief: TSearchBrief): string | null {
   switch (u.kind) {
     case "conflict": return `Đang giữ ${KEY_LABEL[u.key]} ${showValue(u.key, u.old)} cho tới khi bạn chọn.`;
     case "min_gt_max": return "Chưa lọc theo giá tối thiểu vì đang lớn hơn tối đa.";
     case "ref": return "Chưa rõ bạn muốn căn nào nên chưa làm bước cho căn đó.";
     case "time": return "Chưa có giờ xem nên chưa lập thẻ đặt lịch.";
     case "missing": return u.key === "areas" ? "Chưa có khu vực nên đang tìm ở mọi khu vực." : u.key === "budget_max" ? "Chưa có ngân sách nên chưa lọc theo giá." : "Chưa có mốc nên chưa tính quãng đường.";
-    case "ambiguous": return `Chưa rõ ${KEY_LABEL[u.amb.key]} nên chưa dùng tiêu chí này.`;
+    case "ambiguous": {
+      const cur = brief[u.amb.key];
+      return cur.value !== null && cur.status !== "missing"
+        ? `Chưa hiểu rõ "${u.amb.raw}" nên vẫn dùng ${KEY_LABEL[u.amb.key]} ${showValue(u.amb.key, cur.value)} đã lưu.`
+        : `Chưa rõ ${KEY_LABEL[u.amb.key]} ("${u.amb.raw}") nên chưa dùng tiêu chí này.`;
+    }
     case "intent": return null;
   }
 }
@@ -126,6 +131,6 @@ export function pickQuestion(items: Unclear[], brief: TSearchBrief): { question:
   return {
     question: q.question,
     quick_replies: q.replies,
-    assumptions: rest.map(assumptionFor).filter((x): x is string => !!x),
+    assumptions: rest.map((u) => assumptionFor(u, brief)).filter((x): x is string => !!x),
   };
 }

@@ -97,7 +97,10 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
   // Tham chiếu
   const ref = get("resolve_ref");
   if (ref?.task.status === "waiting_input") unclear.push({ kind: "ref", raw: String(ref.out?.raw ?? ""), options: (ref.out?.options as View[]) ?? [] });
-  else if (ref?.out?.listing) listings = [ref.out.listing as View];
+  else if (ref?.out?.listing) {
+    listings = [ref.out.listing as View];
+    if (ref.out.note) text.push(String(ref.out.note));
+  }
   const ans = get("answer");
   if (ans?.out?.answer) text.push(String(ans.out.answer));
 
@@ -160,7 +163,7 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
       mode: "code",
       confirmation_ids: confirmationIds,
       created_at: toVnIso(),
-      text: maskPhones(text.join("\n") || "Mình chưa có gì để trả lời."),
+      text: maskPhones(text.join("\n") || (unclear.some((u) => u.kind === "ref") ? "Mình chưa có danh sách căn nào để chọn. Bạn tìm theo nhu cầu trước rồi chọn căn nhé." : "Mình chưa có gì để trả lời.")),
       assumptions: [...new Set(assumptions)].map(maskPhones),
       question: q.question,
       // không có câu hỏi nào thì vẫn đưa nút gợi ý nới tiêu chí
