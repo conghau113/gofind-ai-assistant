@@ -345,3 +345,38 @@ describe("EvalLog", () => {
     expect(hasFullPhone(JSON.stringify(log).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|plan_[0-9a-f]{8}/gi, ""))).toBe(false);
   });
 });
+
+describe("nhiệm vụ mẫu và 5 biến thể chạy trọn (đã cấu hình model)", () => {
+  const SAMPLE = "Tìm cho mình căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2 phòng ngủ, nuôi mèo được. Chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, rồi đặt lịch xem căn tốt nhất vào thứ 7 này và soạn sẵn tin nhắn cho chủ nhà.";
+  const VARIANTS: [string, string, Fake[]][] = [
+    ["mẫu", SAMPLE, []],
+    ["đổi khu, tiền lóng, chó, mốc khác, CN", "Kiếm căn ở Phú Nhuận hoặc Quận 3 dưới 15 củ, 2 phòng ngủ, có nuôi chó. Lấy 2 căn tốt nhất, tính quãng đường tới Landmark 81, rồi đặt lịch xem căn tốt nhất chủ nhật này.", []],
+    ["có giờ, gửi tin", "Tìm nhà Bình Thạnh tối đa 13tr 2PN, so sánh khoảng cách tới sân bay rồi đặt lịch xem căn tốt nhất thứ 7 này 9h và gửi tin cho chủ nhà", []],
+    ["cuối tuần, chỉ xem lịch", "Tìm căn Bình Thạnh tối đa 12 triệu, xem lịch trống cuối tuần này của 3 căn tốt nhất", []],
+    ["không dấu", "tim can binh thanh toi da 12 trieu 2 phong ngu nuoi meo, dat lich xem can tot nhat thu 7 nay", []],
+    ["câu lạ, model hiểu", "bạn ơi giúp mình với, đang cần chỗ ở gấp", [ok({ goals: ["search", "book_viewing"], top_n: 3, criteria: [{ key: "areas", raw: "Phú Nhuận", op: "set", certainty: "explicit" }, { key: "view_date", raw: "thứ 7 này", op: "set", certainty: "explicit" }], listing_ref: null, time_raw: "thứ 7 này", question: null, unsupported: [] })]],
+  ];
+
+  it.each(VARIANTS)("%s", async (_name, text, fakes) => {
+    await configure();
+    queue = [...fakes];
+    let s = await chat(text);
+    expect(requests).toHaveLength(fakes.length); // câu rules hiểu: 0 lần gọi
+    expect(last(s).listings.length).toBeGreaterThan(0);
+    expect(s.plan!.subtasks.filter((t) => t.status === "failed")).toEqual([]);
+    const book = s.plan!.subtasks.find((t) => t.needs_confirmation && t.allowed_tools.includes("confirm.execute") && /Đặt lịch/.test(t.goal));
+    if (book) {
+      if (!s.confirmations.some((c) => c.status === "pending" && c.action === "book_viewing")) {
+        const qr = last(s).quick_replies.find((q) => q.action === "pick_slot");
+        expect(qr, "phải hỏi giờ kèm khung trống").toBeDefined();
+        s = (await call("/api/chat", "POST", { session_id: sid, quick_reply: qr })).json;
+      }
+      const card = s.confirmations.find((c) => c.status === "pending" && c.action === "book_viewing")!;
+      expect(card.params.slot).toBeTruthy();
+      const r = await call(`/api/confirmations/${card.id}/confirm`, "POST", { token: card.token, session_id: sid });
+      expect(r.status).toBe(200);
+      expect(r.json.confirmation.status).toBe("executed");
+    }
+    expect(hasFullPhone(JSON.stringify(s).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|plan_[0-9a-f]{8}/gi, ""))).toBe(false);
+  });
+});
