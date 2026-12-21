@@ -88,6 +88,10 @@ describe("rules", () => {
     expect(parseRules("Tìm căn ở Bình Thạnh tối đa 12 triệu 2 phòng ngủ").complete).toBe(true);
     expect(parseRules("căn L001 cách trường RMIT bao xa?").complete).toBe(true);
     expect(parseRules("tầm chục củ").complete).toBe(true);
+    // từ đệm không mang tiêu chí: không được đẩy sang model (phí token)
+    expect(parseRules("Gò Vấp tầm 1 tỏi 2 thôi").complete).toBe(true);
+    expect(parseRules("tìm căn hộ 1PN Phú Nhuận dưới 9tr cho phép nuôi chó").complete).toBe(true);
+    expect(parseRules("căn nào gần Landmark 81 nhất").complete).toBe(true);
     expect(values("tầm chục củ").v.budget_max).toBe(10_000_000);
     const q3 = values("tìm căn Quận 3 tối đa 15 triệu");
     expect(q3.v).toMatchObject({ areas: ["Quận 3"], budget_max: 15_000_000 });

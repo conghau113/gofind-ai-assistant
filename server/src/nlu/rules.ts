@@ -82,6 +82,7 @@ o oi ok oke qua ra rang rat roi sach sang sao se sau thi thoi tien tim tinh toi 
 tu van vay vao ve vi voi xin xem xuong y va mat
 can nha phong tro thue kiem loc goi chon lay top
 pn
+tam nao nhat phep
 `.trim().split(/\s+/));
 
 const GOAL_WIPE: RegExp[] = [

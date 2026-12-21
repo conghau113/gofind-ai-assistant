@@ -27,6 +27,28 @@ const U = (goals: TUnderstanding["goals"], extra: Partial<TUnderstanding> = {}):
 
 const AGREE = /^(ok|oke|okay|dong y|xac nhan|chot|dat di|gui di|yes|duoc|uh|u)\b/;
 
+/** Model là nguồn chính khi luật chưa phủ hết câu, nhưng không được làm mất phần luật đã hiểu chắc:
+ * tiêu chí luật tìm được mà model không nhắc tới thì giữ; goals hợp lại (bỏ "unclear" nếu còn goal khác). */
+export function mergeUnderstanding(model: TUnderstanding, rules: TUnderstanding): TUnderstanding {
+  const keys = new Set(model.criteria.map((c) => c.key));
+  const all = [...new Set([...model.goals, ...rules.goals])].filter((g) => g !== "unclear");
+  const goals = all.length > 1 ? all.filter((g) => g !== "smalltalk") : all;
+  return {
+    ...model,
+    goals: goals.length ? goals : ["unclear"],
+    top_n: model.top_n ?? rules.top_n,
+    criteria: [...model.criteria, ...rules.criteria.filter((c) => !keys.has(c.key))],
+    listing_ref: model.listing_ref ?? rules.listing_ref,
+    time_raw: model.time_raw ?? rules.time_raw,
+    question: model.question ?? rules.question,
+    unsupported: [...new Set([...model.unsupported, ...rules.unsupported])].slice(0, 6),
+  };
+}
+
+// Cả câu chỉ là lời đồng ý ("ok", "đồng ý nhé", "ok đặt đi", "được rồi"): không có tiêu chí, không có ý định mới.
+const AGREE_ONLY = /^(?:ok|oke|okay|dong y|xac nhan|chot|yes|duoc|uh|u|vang|chuan)(?: (?:nhe|nha|luon|di|roi|ban|a|thoi|lam|dat|gui|vay|the|duoc|lich))*$/;
+const agreeOnly = (t: string) => AGREE_ONLY.test(fold(t).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim());
+
 const isKey = (k: unknown): k is Key => typeof k === "string" && (KEYS as readonly string[]).includes(k);
 
 export async function handleChat(sessionId: string, body: Body): Promise<void> {
@@ -86,6 +108,15 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
     } else {
       understanding = U(["unclear"]);
     }
+  } else if (agreeOnly(userText)) {
+    // Câu chỉ có lời đồng ý: không mang tiêu chí mới, không gọi model, không bao giờ là xác nhận.
+    if (!agreeInChat && waiting) {
+      pending = waiting; // hỏi lại câu đang chờ (vd khung giờ) kèm nút
+      understanding = waiting.understanding;
+      modelNote = "Mình chưa đặt lịch hay gửi tin nào. Bạn trả lời câu hỏi bên dưới (bấm nút hoặc gõ) để mình làm tiếp.";
+    } else {
+      understanding = U([agreeInChat ? "smalltalk" : "unclear"]);
+    }
   } else {
     const rules = parseRules(userText);
     understanding = rules.understanding;
@@ -93,7 +124,7 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
       const r = await understandWithModel(userText, brief, turn, subMeter(meter, UNDERSTAND_BUDGET));
       s1Tokens = r.tokens;
       if (r.ok) {
-        understanding = r.value;
+        understanding = mergeUnderstanding(r.value, rules.understanding);
         usedModel = true;
       } else {
         modelNote = `Không dùng được model (${r.message}), mình đọc câu bằng luật sẵn có nên có thể sót ý.`;

@@ -138,6 +138,29 @@ describe("cài đặt model", () => {
 });
 
 describe("gọi model khi rules không hiểu", () => {
+  it("câu chỉ có lời đồng ý: không gọi model; đang chờ chọn giờ thì hỏi lại kèm nút, không tạo thẻ", async () => {
+    await configure();
+    await chat("Tìm căn ở Bình Thạnh tối đa 12 triệu 2 phòng ngủ nuôi mèo, đặt lịch xem căn tốt nhất thứ 7 này");
+    for (const t of ["ok", "đồng ý nhé", "xác nhận", "ok đặt đi", "được rồi"]) {
+      const s = await chat(t);
+      expect(last(s).text).toContain("Mình chưa đặt lịch");
+      expect(last(s).question).toMatch(/lúc nào/);
+      expect(last(s).quick_replies.some((q) => q.action === "pick_slot")).toBe(true);
+      expect(s.confirmations).toEqual([]);
+    }
+    expect(requests).toHaveLength(0);
+  });
+
+  it("model sót tiêu chí luật đã hiểu chắc (2 phòng ngủ): vẫn giữ, không mất", async () => {
+    await configure();
+    queue = [ok(UND)]; // model chỉ trả khu vực + ngân sách
+    const s = await chat("vợ chồng mình mới cưới, cần 2 phòng ngủ ở Phú Nhuận");
+    expect(requests).toHaveLength(1);
+    expect(last(s).mode).toBe("llm");
+    expect(s.brief.bedrooms.value).toBe(2);
+    expect(s.brief.budget_max.value).toBe(12_000_000);
+  });
+
   it("200 có usage: dùng Understanding của model, token từ usage vào S1, nhãn LLM", async () => {
     await configure();
     await call("/api/admin/task", "PUT", { task_id: "T1" });

@@ -43,6 +43,11 @@ export function ModelSettings({ settings, busy, run, test, setTest }: Props) {
     }
   };
 
+  const filled = !!baseUrl.trim() && !!model.trim();
+  // kiểm tra được khi có khoá (vừa gõ, hoặc đã lưu và base URL không đổi)
+  const sameUrl = baseUrl.trim().replace(/\/+$/, "") === (settings.base_url ?? "");
+  const canTest = filled && (key.trim() !== "" || (!!settings.key_masked && sameUrl));
+
   const save = () => run(async () => {
     const k = key;
     setKey(""); // xoá khỏi ô nhập ngay, kể cả khi lỗi
@@ -95,11 +100,12 @@ export function ModelSettings({ settings, busy, run, test, setTest }: Props) {
           <Input type="password" autoComplete="off" name="gofind-model-key" value={key} onChange={(e) => setKey(e.target.value)} />
         </label>
         <p className="text-xs text-muted-foreground">Khoá chỉ giữ trong RAM của backend, mất khi tắt server. Đổi base URL thì khoá cũ bị xoá.</p>
-        {dirty && settings.base_url && <p className="text-xs text-amber-700">Có thay đổi chưa lưu. Kiểm tra kết nối sẽ dùng cấu hình đang lưu.</p>}
+        {dirty && settings.base_url && <p className="text-xs text-amber-700">Có thay đổi chưa lưu. Bấm "Kiểm tra kết nối" sẽ lưu rồi kiểm.</p>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" type="submit" disabled={busy || testing || !baseUrl.trim() || !model.trim()}>Lưu và kiểm tra</Button>
-          <Button size="sm" type="button" variant="outline" disabled={busy || testing || settings.mode !== "llm"}
-            onClick={() => run(check)}>Kiểm tra kết nối</Button>
+          <Button size="sm" type="submit" disabled={busy || testing || !filled}>Lưu và kiểm tra</Button>
+          <Button size="sm" type="button" variant="outline" disabled={busy || testing || !canTest}
+            title={canTest ? undefined : "Nhập base URL, tên model và API Key trước"}
+            onClick={() => (dirty ? save() : run(check))}>Kiểm tra kết nối</Button>
           <Button size="sm" type="button" variant="outline" disabled={busy || testing || !settings.key_masked}
             onClick={() => run(async () => { setTest(null); await api.clearModelKey(); })}>Xoá khoá</Button>
         </div>
