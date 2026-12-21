@@ -16,7 +16,7 @@ Không còn là giả định.
 ### Giả định
 
 1. **Nhật ký token** được giữ khi Reset, có nút xoá riêng (email không trả lời ý này). Lý do: giám khảo reset giữa các bài mà không mất nhật ký.
-2. **Base URL cho phép địa chỉ mạng nội bộ** theo mặc định, để dùng được Ollama qua `host.docker.internal`. Tắt bằng biến môi trường `ALLOW_PRIVATE_BASE_URL=false`.
+2. **Base URL cho phép địa chỉ mạng nội bộ** (localhost, LAN, `host.docker.internal`), để dùng được Ollama chạy trên máy giám khảo. Luôn chặn địa chỉ metadata của cloud và link-local (kể cả tên miền phân giải ra các địa chỉ đó), vì đó là nơi có thể lộ thông tin máy chủ. Không có biến môi trường để đổi hành vi này (bản đầu có ghi biến `ALLOW_PRIVATE_BASE_URL` nhưng không làm; đã bỏ khỏi compose cho khớp code).
 3. **Phiên mới** tạo `session_id` mới và giữ Search Brief, vì Brief gắn với `user_id`, không gắn với phiên.
 
 ### Giả định chọn ở B2 (lõi)
@@ -109,6 +109,5 @@ Không còn là giả định.
 
 ## Phần còn thiếu (theo ưu tiên)
 
-1. `ALLOW_PRIVATE_BASE_URL` được ghi ở compose và giả định 2 nhưng code không đọc. Hoặc làm biến, hoặc bỏ dòng compose và sửa DECISIONS cho khớp README.
-2. Cache `Understanding` trong phiên chưa làm.
-3. Các lỗi nhỏ còn lại ghi ở `PROGRESS.md` (gửi tin chỉ thấy qua audit, sample-log 0 lần gọi, ROUTES test rỗng, ô nhập mất chữ khi lỗi mạng).
+1. Cache `Understanding` trong phiên chưa làm.
+2. Các lỗi nhỏ còn lại ghi ở `PROGRESS.md` (gửi tin chỉ thấy qua audit, sample-log 0 lần gọi, ROUTES test rỗng, ô nhập mất chữ khi lỗi mạng).
