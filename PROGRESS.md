@@ -45,6 +45,19 @@
   - Đã kiểm: `npm test` 185/185 xanh (chạy 6 lần liền), `npm run typecheck` sạch, `npm run build` xong. `server/test/confirm.test.ts` có: token dùng 2 lần, dùng token cũ sau khi sửa, hết hạn (giờ thật, lùi giờ nghiệp vụ không cứu được), sai session, đổi vai, slot vừa bị đặt ở phiên khác, tin nạp lại có thay đổi, tin hết active, params client gửi kèm bị bỏ qua, huỷ, chat "ok", từ chối tài chính-pháp lý, audit đủ và không có SĐT.
   - Chrome thật (server cổng 3917, DB tạm, giờ đặt 21/12 17:06): yêu cầu "…gần Landmark 81, đặt lịch xem căn tốt nhất cuối tuần này…" → giả định "Cuối tuần này = 26–27/12", chỉ có khung CN 27/12; Brief hiện "Landmark 81". Bấm giờ → câu trả lời gọn + thẻ. Gõ "ok" → không đặt. Bấm Xác nhận → "Đã đặt lịch xem L017… CN 27/12 16:00". Thẻ thứ hai (L001): đổi giờ trên thẻ → Lưu → Xác nhận → đặt đúng giờ mới. Audit có đủ create/edit/confirm.
 
+- **B5 — Gateway model** (21/12, khoảng 18:00)
+  - `server/src/llm/gateway.ts`: nơi duy nhất gọi model. `fetch` với `redirect: "error"`, timeout 12 s/lần, `stream: false`, ưu tiên `response_format: json_object`. Cấu hình và khoá chỉ ở RAM; đổi base URL thì xoá khoá; chặn metadata cloud và link-local (cả qua DNS). Không log body/header, lỗi trả ra do code soạn theo mã HTTP.
+  - CallLog (bảng `call_logs`) cho mọi lần gọi: ok, lỗi HTTP, lỗi mạng/redirect, JSON sai, retry (`retry_of`), kiểm tra kết nối (`turn: 0`). Token từ `usage` (cached riêng), thiếu thì ước lượng `estimated`. Bảng `turn_logs` ghi từng lượt (thời gian, kế hoạch).
+  - Retry 429/503 ×2 có backoff; JSON sai khung gọi lại 1 lần; 400 vì tham số thì bỏ/đổi tham số và nhớ. Trần 3 lần mỗi lượt; tới 80% ngân sách subtask thì không gọi lại. Hết cách: dùng rules và nói rõ ở đầu câu trả lời.
+  - `llm/understand.ts`: prompt = chỉ dẫn cố định + Brief rút gọn một dòng + câu đã che số. Không lịch sử chat, không danh sách tin. Chỉ gọi khi rules không hiểu. Token vào S1.
+  - `llm/ask.ts`: hỏi về một căn mà trường dữ liệu không trả lời được → gửi đúng một căn, không `contact`, mọi chuỗi đã che số, bọc `<listing>`. Handler `answer` (agent `qa`) ghi token vào đúng subtask. Không sinh goal, không tạo thẻ.
+  - Route: `GET/PUT/DELETE /api/settings/model`, `POST /api/settings/model/test`, `GET /api/logs` (`?download=1`), `DELETE /api/logs`. `AppState.settings` thật. Không còn route 501.
+  - Web: `components/app/ModelSettings.tsx` (tối thiểu: base URL, model, khoá, Lưu, Kiểm tra kết nối, Xoá khoá; khoá xoá khỏi ô ngay khi gửi).
+  - ARCHITECTURE.md sửa: model không nhận nội dung tin, trừ lần hỏi về đúng một căn đã che số; agent `qa`; bảng tiết kiệm token ghi rõ cache trong phiên chưa làm.
+  - Đã kiểm: `npm test` 214/214 xanh (chạy 3 lần), `npm run typecheck` sạch, `npm run build` xong. `server/test/gateway.test.ts` (35 test): provider giả 200, 400 (response_format, max_completion_tokens), 401, 429, 503 ×∞ (đúng 3 lần), JSON hỏng (1 và 2 lần), thiếu usage, redirect; chặn 7 kiểu base URL; khoá không có trong mọi response, console, mọi bảng DB; prompt không có lịch sử/tin/SĐT; hỏi về căn L006 gửi đúng một căn; owner cũng không gửi số đầy đủ; Reset giữ khoá và nhật ký; EvalLog đúng schema; nhiệm vụ mẫu + 5 biến thể chạy tới khi xác nhận đặt lịch thành công.
+  - Chạy thật (server cổng 3917 + provider giả HTTP thật cổng 3918, không stub fetch): kiểm tra kết nối OK; câu lạ → `mode: llm`, S1 720 token, Brief Phú Nhuận/12 triệu; hỏi ban công L006 → agent qa; base URL trả 302 → `network_error`, provider không bị gọi tới địa chỉ chuyển hướng. Khoá không có trong file DB, WAL, log server. Trên Chrome: nhập khoá ở tab Cài đặt model → ô khoá trống, hiện khoá che, kiểm tra kết nối báo thành công; khoá không có trong localStorage, sessionStorage, DOM.
+  - **Chưa đo token với model thật**: máy không có Ollama, chưa có khoá. Tác giả cần tự nhập khoá trên giao diện để đo (mục "Xong khi" của B5).
+
 ## Đang dở
 - Chưa có.
 
@@ -52,7 +65,11 @@
 - Khi trả lời bằng tham chiếu căn ("đặt lịch xem căn L001" rồi chọn giờ), câu trả lời gọn vẫn kèm một thẻ tin của căn đó (từ bước resolve_ref). Không sai, chỉ hơi thừa.
 - Gửi tin thật chỉ ghi vào bảng `sent_messages`; chưa có chỗ xem trong UI (B6 có thể hiện cùng audit).
 - Tab Nhật ký chưa hiện audit (`GET /api/audit` đã có) → B6.
-- Chưa có cấu hình model: `AppState.settings` cố định `mode: "mock"`; test Reset chưa kiểm "khoá còn" (đã để TODO trong `server/test/api.test.ts`). → B5.
+- Chưa đo token với model thật (cần tác giả nhập khoá). Số trong ARCHITECTURE.md vẫn là ước tính → B6.
+- Model chỉ được gọi khi rules không nhận ra ý định nào. Câu rules hiểu một phần (sót tiêu chí) không được model bổ sung. Cân nhắc thêm kiểm "phủ câu" nếu còn giờ.
+- Cache `Understanding` trong phiên (lớp 7 của bảng tiết kiệm token) chưa làm.
+- Tab Nhật ký chưa hiện CallLog (`GET /api/logs` đã có) và tab Kế hoạch chưa có bảng token/ngân sách → B6. Ô cài đặt model mới ở mức tối thiểu.
+- `server/test/app.test.ts` còn `it.each(ROUTES)` cho route 501, nay ROUTES rỗng nên không chạy test nào.
 - `time_raw` và `raw` do rules sinh ra ở dạng đã bỏ dấu ("thu 7 nay"); hiển thị cho người dùng thì dùng giá trị đã chuẩn hoá, không dùng raw.
 - (Thấy khi thử B3, thuộc backend) Ở phiên mới, nếu lượt trước là "Có căn nào mới không?" và không có căn mới, câu "đặt lịch xem căn đầu tiên thứ 7 này" trả "Mình chưa có danh sách căn nào để chọn" thay vì dùng kết quả tìm theo Brief. Gõ kèm yêu cầu tìm thì chạy đúng. Chưa sửa (ngoài phạm vi B3).
 - Gửi tin bị lỗi mạng thì chữ vừa gõ không được giữ lại trong ô nhập.
@@ -63,7 +80,8 @@
 - Vai/user_id: chỉ đọc `viewer()` trong `state.ts`. Không nhận vai từ request. Tin đăng chỉ lấy qua `repo.ts` (`views`, `viewById`).
 - Thêm loại nhiệm vụ con: thêm mẫu vào `T` trong `planner.ts`, nối trong `buildPlan`, viết handler trong `tasks.ts`, phần hiển thị trong `reply.ts`. Validator chạy mỗi lần dựng kế hoạch, sai là ném lỗi.
 - Bước cam kết (`book`, `send`) có `needs_confirmation: true`; executor không bao giờ gọi handler của chúng. Chỉ `actions/confirm.ts` thực thi, qua `POST /api/confirmations/:id/confirm`. Hành động mới phải thêm vào bảng tầng trong `actions/policy.ts` (không có là bị từ chối).
-- B5: gọi model trong handler `understand` khi `parseRules(...).complete === false`; tokens ghi vào `tokens_used` của S1.
+- Gọi model: chỉ qua `callModel()` trong `llm/gateway.ts`, truyền `subMeter(ctx.meter, task.budget)` để tính trần lượt và ngân sách subtask; cộng `r.tokens` vào `task.tokens_used`. Test dùng `vi.stubGlobal("fetch", ...)` và `setBackoffForTest`.
+- Hiểu câu bằng model chạy trong `turn.ts` TRƯỚC khi dựng kế hoạch (vì goals quyết định kế hoạch); token gán vào S1 sau khi dựng.
 - Import trong server phải có đuôi `.ts`. Không dùng enum hay namespace (Node type stripping). Contract import từ `../../shared/contract.ts`.
 - Test dùng SQLite trong RAM (`VITEST`); chạy thật dùng `DATA_DIR` (container: `/app/data`) hoặc `DB_PATH`.
 
@@ -73,4 +91,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-`docs/steps/B5-model.md`
+`docs/steps/B6-ui-con-lai.md`

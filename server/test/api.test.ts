@@ -212,7 +212,7 @@ describe("Search Brief, phiên mới, Reset", () => {
     expect(st.plan).toBeNull();
     const listings = (await call("/api/listings")).json as TListingView[];
     expect(listings.map((l) => l.id)).toContain("L777");
-    // TODO B5: kiểm thêm "khoá còn" khi có cấu hình model
+    // "khoá còn" sau Reset: xem gateway.test.ts
   });
 
   it("Reset khi kho tin rỗng thì nạp lại seed", async () => {

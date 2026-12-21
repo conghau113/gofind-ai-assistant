@@ -52,6 +52,20 @@ Không còn là giả định.
 - **Audit** ghi mọi lần thử: `create`, `edit`, `confirm`, `cancel` (kết quả `created/edited/executed/cancelled` hoặc `rejected:<mã>`), và `refused`. Tham số qua `maskPhones`. `at` theo giờ nghiệp vụ, `real_at` theo giờ thật. Reset xoá thẻ, lịch đã đặt, tin đã gửi và audit.
 - **Seed** nằm ở `server/src/data/seed.json` (không để ở `data/` vì thư mục đó là volume của container, sẽ che mất file). Tin chèn chỉ dẫn L006 được đặt giá không rẻ nhất, để kết quả xếp hạng không trông như chỉ dẫn có tác dụng.
 
+### Giả định chọn ở B5 (gateway model)
+
+- **Khi nào gọi model**: chỉ khi `rules.ts` không nhận ra ý định nào (`complete = false`). Câu rules hiểu được thì 0 token, kể cả đã có khoá. Đánh đổi: câu rules hiểu một phần sẽ không được model bổ sung. Hết cách (lỗi, hết ngân sách) thì dùng kết quả rules và câu trả lời mở đầu bằng "Không dùng được model (...), mình đọc câu bằng luật...".
+- **Nhãn chế độ trên tin trả lời**: `llm` nếu lượt đó dùng kết quả model; `mock` nếu rules không hiểu và chưa có khoá; còn lại `code`.
+- **Chế độ llm** cần đủ base URL, model và khoá. Ollama không cần khoá thật: nhập chuỗi bất kỳ.
+- **Khoá che** dạng `sk-…abcd` (3 ký tự đầu, 4 ký tự cuối) khi dài ≥ 12 ký tự, ngắn hơn thì `••••`. Toàn bộ cấu hình (cả base URL, model) chỉ ở RAM; tắt server là mất. Reset giữ cấu hình và nhật ký token.
+- **Base URL bị từ chối**: không phải http/https, có user:pass, có query/#, host metadata (`169.254.0.0/16`, `metadata.google.internal`, `100.100.100.200`, `fd00:ec2::254`, IPv6 link-local, IPv4-mapped 169.254). Tên miền phân giải ra các địa chỉ đó cũng bị chặn lúc gọi. Localhost và `host.docker.internal` được phép (cho Ollama).
+- **Retry**: 429/503 tối đa 2 lần, chờ 0,6 s rồi 1,8 s. JSON sai khung gọi lại 1 lần kèm lỗi ngắn. 400: đoán tham số bị từ chối từ nội dung lỗi (không ghi, không trả ra): `max_completion_tokens` → đổi tên; `max_tokens`, `temperature` → bỏ; không nêu tên thì bỏ `response_format`. Nhớ theo base URL + model trong RAM. Lỗi mạng, timeout, redirect, 401/403/404 không gọi lại. Trần 3 lần mỗi lượt (đếm chung mọi nhiệm vụ con), hạn 30 s mỗi lượt, mỗi lần 12 s.
+- **Ngân sách**: S1 (hiểu câu) 1 800 vào / 400 ra / 3 lần; bước trả lời về một căn 900 / 150 / 1 lần. Đã dùng ≥ 80% thì không gọi lại.
+- **Token**: lấy `usage.prompt_tokens`, `completion_tokens`, `prompt_tokens_details.cached_tokens`. Không có usage nhưng provider đã trả lời: ước lượng 3 ký tự/token, ghi `estimated`. Lỗi HTTP hay lỗi mạng: ghi 0, `estimated`, kèm `note`.
+- **CallLog thêm trường** `task_id`, `model`, `provider_host`, `at`, `note`. `turn` là số lượt chat trong nhiệm vụ (bắt đầu 1); kiểm tra kết nối là `turn: 0`. Chưa đặt mã nhiệm vụ thì `unassigned`.
+- **EvalLog**: mỗi nhiệm vụ có `plan` và `subtasks` của lượt cuối; thêm `turns` (từng lượt: thời gian, plan id, version, token), `by_agent`, `by_turn`. `duration_ms` là tổng thời gian xử lý các lượt. `run_id` sinh một lần, đổi khi xoá nhật ký.
+- **Hỏi về một căn**: trả bằng trường dữ liệu nếu có (giá, PN, diện tích, thú nuôi, địa chỉ, lịch). Không có thì mới gọi model với đúng căn đó; câu trả lời ghi "(model đọc mô tả tin, nên kiểm lại với chủ nhà)".
+
 ## Kỹ thuật
 
 4. **Server chạy TypeScript trực tiếp** bằng type stripping có sẵn của Node (Node 24 trong container, máy dev dùng Node 22.19 cũng chạy được), không có bước build cho server. Import dùng đuôi `.ts`; tsconfig bật `erasableSyntaxOnly` để không dùng cú pháp Node không bỏ được (enum, namespace…). Lý do: ít công cụ hơn, image build nhanh hơn.

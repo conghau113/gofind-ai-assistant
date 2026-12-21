@@ -6,7 +6,7 @@
 
 Một container: Hono (Node 24) phục vụ API và bản build React. Dữ liệu nằm trong SQLite (volume `gofind-data`). Kiểu dữ liệu và API đều theo `shared/contract.ts`.
 
-Nguyên tắc chính: **model chỉ đọc câu nói của người dùng và trả về `Understanding`**. Chuẩn hoá tiền và ngày, cập nhật Search Brief, lập kế hoạch, tìm, xếp hạng, tính quãng đường, chọn câu hỏi, soạn câu trả lời, cổng xác nhận và che số đều do code làm. Mỗi lượt gọi model 0–1 lần, tối đa 3 lần kể cả retry.
+Nguyên tắc chính: **model chỉ đọc câu nói của người dùng và trả về `Understanding`** (ngoại lệ duy nhất: hỏi về đúng một căn mà trường dữ liệu không trả lời được, xem mục Dữ liệu cá nhân). Chuẩn hoá tiền và ngày, cập nhật Search Brief, lập kế hoạch, tìm, xếp hạng, tính quãng đường, chọn câu hỏi, soạn câu trả lời, cổng xác nhận và che số đều do code làm. Mỗi lượt gọi model 0–1 lần, tối đa 3 lần kể cả retry.
 
 | Module (`server/src/`) | Việc |
 |---|---|
@@ -14,7 +14,8 @@ Nguyên tắc chính: **model chỉ đọc câu nói của người dùng và tr
 | `data/repo.ts` | Cổng dữ liệu duy nhất: nạp tin, phát hiện tin trùng, đánh dấu giá cũ, tính quãng đường, **che SĐT theo vai**. Chỉ trả `ListingView`. |
 | `normalize/money.ts`, `normalize/date.ts` | Chuẩn hoá "10 củ", "1 tỏi 2", "thứ 7 tuần sau", "9h sáng"… |
 | `nlu/rules.ts` | Đọc câu bằng luật (0 token), dùng khi câu đủ rõ. |
-| `llm/gateway.ts` | Điểm duy nhất gọi model. Ghi CallLog cho mọi lần gọi (cả lỗi, retry, kiểm tra kết nối). Giữ API Key trong RAM. |
+| `llm/gateway.ts` | Điểm duy nhất gọi model (`fetch`, `redirect: "error"`, timeout, không streaming). Ghi CallLog cho mọi lần gọi (cả lỗi, retry, kiểm tra kết nối). Giữ API Key trong RAM, chặn địa chỉ metadata cloud. |
+| `llm/understand.ts`, `llm/ask.ts` | Prompt hiểu câu (chỉ dẫn + Brief rút gọn + câu đã che số) và prompt hỏi về một căn. |
 | `brief/` | Chuyển trạng thái Search Brief (confirmed / inferred / missing / stale, xung đột). |
 | `planner/` | Dựng kế hoạch DAG từ `Understanding` + Brief bằng code, chạy từng nhiệm vụ con, đếm token theo ngân sách. |
 | `clarify/` | Phát hiện chỗ chưa rõ, chọn **một** câu hỏi, sinh lựa chọn bấm nhanh từ dữ liệu thật. |
@@ -118,7 +119,7 @@ Bảng chuyển trạng thái (code trong `brief/`):
 
 - SĐT đầy đủ không vào Brief, không vào bộ nhớ hội thoại gửi model, không vào CallLog hay audit. Chỉ `data/repo.ts` đọc số gốc và chỉ trả số đầy đủ cho owner của chính tin đó.
 - Số điện thoại trong **tin nhắn của người dùng** bị che trước khi gửi model.
-- **Model không nhận nội dung tin đăng nào.** Vì vậy số trong mô tả và chỉ dẫn chèn trong mô tả đều không tới được model.
+- **Model không nhận nội dung tin đăng nào, trừ một trường hợp**: người dùng hỏi về đúng một căn mà trường dữ liệu có cấu trúc không trả lời được ("có ban công không?"). Khi đó `llm/ask.ts` gửi **đúng một căn**, không có `contact`, mọi chuỗi đã qua `maskPhones` (kể cả khi người xem là owner), bọc trong `<listing>…</listing>` và chỉ dẫn hệ thống nói rõ đó là dữ liệu. Lần gọi này chỉ trả một câu chữ để hiển thị: không sinh goal, không chạm được hành động nào. Số trong mô tả không bao giờ tới model.
 - API Key chỉ nằm trong RAM của backend (xem `DECISIONS.md`).
 - Người dùng xem, sửa và xoá từng tiêu chí trên màn **Search Brief** (`PATCH` / `DELETE /api/brief/:key`). Mỗi giá trị hiện kèm nguồn và thời điểm chốt. Nút Reset xoá toàn bộ.
 
@@ -188,7 +189,7 @@ Lựa chọn bấm nhanh lấy từ dữ liệu thật:
 
 ## 4. Kế hoạch cho nhiệm vụ nhiều bước
 
-Kế hoạch do **code** dựng (`planner/`) từ `Understanding.goals` và Brief, không tốn token. Mỗi goal tương ứng một mẫu nhiệm vụ con có sẵn trường. Planner nối các mẫu thành DAG theo dữ liệu vào và ra (`inputs` như `"brief.areas"`, `"S4.top"`). Một agent duy nhất có gọi model là `nlu` (bước hiểu câu); mọi nhiệm vụ con khác có `agent: "code"`.
+Kế hoạch do **code** dựng (`planner/`) từ `Understanding.goals` và Brief, không tốn token. Mỗi goal tương ứng một mẫu nhiệm vụ con có sẵn trường. Planner nối các mẫu thành DAG theo dữ liệu vào và ra (`inputs` như `"brief.areas"`, `"S4.top"`). Chỉ hai nhiệm vụ con có thể gọi model: `nlu` (S1, hiểu câu, chỉ khi rules không hiểu) và `qa` (trả lời về một căn, chỉ khi trường dữ liệu không có); mọi nhiệm vụ con khác có `agent: "code"`. Token của mỗi lần gọi ghi vào đúng nhiệm vụ con (`tokens_used`) và CallLog có `subtask_id`.
 
 Không dùng nhiều agent: việc tìm nhà ở đây là lọc và tính toán trên dữ liệu có cấu trúc, code làm nhanh hơn, rẻ hơn và kiểm chứng được. Mỗi agent thêm vào là thêm token và thêm điểm hỏng.
 
@@ -227,8 +228,8 @@ Các mức tiết kiệm dưới đây là **ước tính**, so với cách làm
 | 4 | Không gọi model để trả lời | Câu trả lời và nháp tin nhắn soạn bằng template | Bớt hẳn một lần gọi, khoảng 600–1 500 token mỗi lượt |
 | 5 | Đầu ra ngắn có cấu trúc | `Understanding` JSON, prompt hệ thống gọn, `max_tokens` thấp | Đầu ra khoảng 60–150 token |
 | 6 | Prompt cố định đặt trước | Phần tĩnh ở đầu, phần động ở cuối để nhà cung cấp cache; ghi riêng `cached_input_tokens` | Tuỳ nhà cung cấp |
-| 7 | Cache trong phiên | Cùng câu đã chuẩn hoá thì dùng lại `Understanding` | 100% với câu lặp |
-| 8 | Dừng sớm, retry có trần | Chỉ retry khi JSON hỏng (1 lần, kèm lỗi ngắn) hoặc 429/5xx; không retry 4xx; trần 3 lần mỗi lượt | Tránh token lãng phí khi lỗi |
+| 7 | Cache trong phiên | Cùng câu đã chuẩn hoá thì dùng lại `Understanding` (**chưa làm**) | 100% với câu lặp |
+| 8 | Dừng sớm, retry có trần | Chỉ gọi lại khi JSON sai khung (1 lần, kèm lỗi ngắn), 429/503 (tối đa 2 lần, có backoff), hoặc 400 vì một tham số (bỏ tham số đó và nhớ); lỗi khác không gọi lại; trần 3 lần mỗi lượt; tới 80% ngân sách subtask thì không gọi lại | Tránh token lãng phí khi lỗi |
 
 Ước tính cho nhiệm vụ mẫu: 1 lần gọi, khoảng 700–1 000 token vào và 100–200 token ra (**ước tính**, sẽ đo ở B6).
 
