@@ -3,10 +3,12 @@ import type { TSearchBrief } from "../../../../shared/contract.ts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatDateTime, KEY_LABEL, KEYS, PET_LABEL, showValue, SOURCE_LABEL, STATUS_LABEL, type Key } from "@/lib/format";
+import type { Place } from "@/lib/api";
+import { formatDateTime, KEY_LABEL, KEYS, PET_LABEL, showValue as show, SOURCE_LABEL, STATUS_LABEL, type Key } from "@/lib/format";
 
 type Props = {
   brief: TSearchBrief;
+  places: Place[];
   busy: boolean;
   onEdit: (key: Key, value: unknown) => Promise<boolean>;
   onRemove: (key: Key) => void;
@@ -38,7 +40,19 @@ function fromDraft(key: Key, s: string): unknown {
   return n > 0 ? n : null; // size_min
 }
 
-function Editor({ k, draft, setDraft }: { k: Key; draft: string; setDraft: (s: string) => void }) {
+function Editor({ k, draft, setDraft, places }: { k: Key; draft: string; setDraft: (s: string) => void; places: Place[] }) {
+  if (k === "landmark") {
+    // chọn trong danh sách hoặc gõ tên/alias; backend đổi tên thành mã
+    return (
+      <>
+        <Input autoFocus list="gofind-places" value={draft} onChange={(e) => setDraft(e.target.value)}
+          placeholder="Chọn hoặc gõ tên địa điểm" className="h-8" />
+        <datalist id="gofind-places">
+          {places.map((p) => <option key={p.id} value={p.name} />)}
+        </datalist>
+      </>
+    );
+  }
   if (k === "pet") {
     return (
       <select value={draft} onChange={(e) => setDraft(e.target.value)} className="h-8 rounded-md border bg-background px-2 text-sm">
@@ -49,7 +63,7 @@ function Editor({ k, draft, setDraft }: { k: Key; draft: string; setDraft: (s: s
   }
   const hint: Partial<Record<Key, string>> = {
     areas: "vd: Bình Thạnh, Quận 3", budget_max: "triệu, vd 10", budget_min: "triệu, vd 6",
-    bedrooms: "0 = studio", size_min: "m²", landmark: "mã địa điểm",
+    bedrooms: "0 = studio", size_min: "m²",
   };
   return (
     <Input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={hint[k]}
@@ -57,12 +71,15 @@ function Editor({ k, draft, setDraft }: { k: Key; draft: string; setDraft: (s: s
   );
 }
 
-export function BriefPanel({ brief, busy, onEdit, onRemove }: Props) {
+export function BriefPanel({ brief, places, busy, onEdit, onRemove }: Props) {
   const [editing, setEditing] = useState<Key | null>(null);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
+  // mốc lưu dạng mã: luôn hiện tên địa điểm
+  const placeName = (v: unknown) => places.find((p) => p.id === v)?.name ?? String(v);
+  const showValue = (k: Key, v: unknown) => (k === "landmark" && v !== null && v !== undefined ? placeName(v) : show(k, v));
 
-  const start = (k: Key) => { setEditing(k); setDraft(toDraft(k, brief[k].value)); setInvalid(false); };
+  const start = (k: Key) => { setEditing(k); setDraft(k === "landmark" && brief[k].value ? placeName(brief[k].value) : toDraft(k, brief[k].value)); setInvalid(false); };
   const save = async (k: Key) => {
     const v = fromDraft(k, draft);
     if (v === null) { setInvalid(true); return; }
@@ -87,7 +104,7 @@ export function BriefPanel({ brief, busy, onEdit, onRemove }: Props) {
             {editing === k ? (
               <div className="mt-2 space-y-1">
                 <div className="flex items-center gap-2">
-                  <Editor k={k} draft={draft} setDraft={(s) => { setDraft(s); setInvalid(false); }} />
+                  <Editor k={k} draft={draft} places={places} setDraft={(s) => { setDraft(s); setInvalid(false); }} />
                   <Button size="sm" disabled={busy} onClick={() => save(k)}>Lưu</Button>
                   <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Huỷ</Button>
                 </div>

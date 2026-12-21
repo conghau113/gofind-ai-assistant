@@ -6,7 +6,7 @@ import { isOverridden, setNow, setOffset, toVnIso } from "./clock.ts";
 import { editKey, loadBrief, removeKey, saveBrief } from "./core/brief.ts";
 import { messages, sessionState } from "./core/session.ts";
 import { handleChat } from "./core/turn.ts";
-import { ensureSeed, importData, ownerExists, owners, views } from "./data/repo.ts";
+import { ensureSeed, importData, ownerExists, owners, placeById, places, resolvePlace, views } from "./data/repo.ts";
 import { db, kvSet } from "./db.ts";
 import { newSession, resolveSession, saveClock, setTaskId, setViewer, taskId, viewer } from "./state.ts";
 
@@ -66,7 +66,14 @@ export function registerApi(app: Hono): void {
     const body = await parse(c, z.object({ value: BriefValues[key.data], session_id: z.string().optional() }));
     if (body instanceof Response) return body;
     const { user_id } = viewer();
-    const b = editKey(loadBrief(user_id), key.data, body.value, "user_edit");
+    let value: unknown = body.value;
+    if (key.data === "landmark") {
+      // nhận mã hoặc tên/alias địa điểm đã nạp; lưu mã
+      const p = placeById(String(value)) ?? resolvePlace(String(value));
+      if (!p) return err(c, 400, "unknown_place", "Chưa có địa điểm này trong dữ liệu đã nạp. Chọn trong danh sách địa điểm.");
+      value = p.id;
+    }
+    const b = editKey(loadBrief(user_id), key.data, value, "user_edit");
     saveBrief(user_id, b);
     return c.json(loadBrief(user_id));
   });
@@ -81,6 +88,7 @@ export function registerApi(app: Hono): void {
 
   app.get("/api/listings", (c) => c.json(views()));
   app.get("/api/owners", (c) => c.json(owners()));
+  app.get("/api/places", (c) => c.json(places()));
 
   app.post("/api/admin/import", async (c) => {
     const body = await parse(c, ImportBody);

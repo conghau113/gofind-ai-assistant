@@ -11,6 +11,7 @@
  * POST   /api/confirmations/:id/cancel     { session_id } -> Confirmation
  * GET    /api/listings                     -> ListingView[]  (che SĐT theo vai đang lưu ở server)
  * GET    /api/owners                       -> { owner_id, name }[]
+ * GET    /api/places                       -> Place[]        (địa điểm mốc đã nạp, để hiện tên và chọn mốc)
  * GET    /api/audit                        -> { id, at, real_at, actor, action, params, result }[]
  * GET    /api/logs                         -> EvalLog        (thêm ?download=1 để tải file)
  * DELETE /api/logs                         -> { ok: true }

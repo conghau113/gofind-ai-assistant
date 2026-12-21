@@ -230,6 +230,20 @@ describe("Search Brief, phiên mới, Reset", () => {
     expect(r.json.skipped[0]).toMatchObject({ index: 0, id: "X1" });
   });
 
+  it("GET /api/places; sửa mốc bằng tên hoặc alias thì lưu mã, tên lạ trả 400", async () => {
+    const places = (await call("/api/places")).json as { id: string; name: string; aliases: string[] }[];
+    expect(places.length).toBeGreaterThan(0);
+    const p = places[0];
+    const byName = await call("/api/brief/landmark", "PATCH", { value: p.name.toLowerCase() });
+    expect(byName.status).toBe(200);
+    expect(byName.json.landmark.value).toBe(p.id);
+    const byId = await call("/api/brief/landmark", "PATCH", { value: p.id });
+    expect(byId.json.landmark.value).toBe(p.id);
+    const bad = await call("/api/brief/landmark", "PATCH", { value: "chỗ không có thật xyz" });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(bad.json)).not.toContain("xyz");
+  });
+
   it("mâu thuẫn ngân sách: nêu cả hai giá trị, hai nút", async () => {
     await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu");
     const s = await chat(sid, "tìm căn Bình Thạnh tối đa 15 triệu");

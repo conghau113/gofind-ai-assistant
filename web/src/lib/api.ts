@@ -26,6 +26,7 @@ const setSessionId = (id: string) => localStorage.setItem(SID, id);
 
 export type QR = TAppState["messages"][number]["quick_replies"][number];
 export type Owner = { owner_id: string; name: string };
+export type Place = { id: string; name: string; aliases: string[] };
 
 export const api = {
   async state(): Promise<TAppState> {
@@ -40,6 +41,7 @@ export const api = {
   removeBrief: (key: string) =>
     call<TSearchBrief>("DELETE", `/api/brief/${key}?session_id=${encodeURIComponent(sessionId())}`),
   owners: () => call<Owner[]>("GET", "/api/owners"),
+  places: () => call<Place[]>("GET", "/api/places"),
   async newSession() {
     setSessionId((await call<{ session_id: string }>("POST", "/api/admin/session")).session_id);
   },

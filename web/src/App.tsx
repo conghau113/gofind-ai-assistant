@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BriefPanel } from "@/components/app/BriefPanel";
 import { Chat } from "@/components/app/Chat";
 import { TopBar } from "@/components/app/TopBar";
-import { api, type QR } from "@/lib/api";
+import { api, type Place, type QR } from "@/lib/api";
 import type { Key } from "@/lib/format";
 
 export default function App() {
@@ -14,11 +14,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pendingText, setPendingText] = useState<string | null>(null);
+  const [places, setPlaces] = useState<Place[]>([]);
 
   const load = useCallback(async () => {
     setLoadError(null);
     try {
       setState(await api.state());
+      setPlaces(await api.places());
     } catch (e) {
       setLoadError((e as Error).message);
     }
@@ -32,6 +34,7 @@ export default function App() {
     try {
       await fn();
       setState(await api.state());
+      setPlaces(await api.places()); // dữ liệu có thể vừa nạp lại hoặc reset
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -104,7 +107,7 @@ export default function App() {
               <TabsTrigger value="settings">Cài đặt model</TabsTrigger>
             </TabsList>
             <TabsContent value="brief">
-              <BriefPanel brief={state.brief} busy={busy} onEdit={editBrief} onRemove={removeBrief} />
+              <BriefPanel brief={state.brief} places={places} busy={busy} onEdit={editBrief} onRemove={removeBrief} />
             </TabsContent>
             <TabsContent value="plan" className="text-sm text-muted-foreground">
               {state.plan
