@@ -100,6 +100,23 @@
   - Test: `rules.test.ts` — nạp tin `area: "Quận Cầu Giấy"`, câu `"tìm căn Cầu Giấy dưới 8 triệu"`; `"Quận Bình Thạnh"` khớp seed `"Bình Thạnh"`; `"tìm căn 3"` không thành Quận 3.
   - Đã kiểm: `npm test` 226/226, `npm run typecheck` sạch. Container 3000 rebuild. Chạy thật: nạp 1 tin `Quận Cầu Giấy` → `"tìm căn Cầu Giấy dưới 8 triệu"` ra CG1, `mode: code`; tên đủ cũng ra CG1. Seed: `"Quận 3 tối đa 15 triệu"` vẫn L010/L009; `"Quận Bình Thạnh"` → Bình Thạnh; `"tìm căn 3 dưới 15 triệu"` hỏi khu vực; nhiệm vụ mẫu vẫn hỏi giờ L001. Đã nạp lại seed 24 tin. Khoá model mất khi restart container.
 
+- **Soát lần cuối với Gemini thật** (21/12, 21:20–22:00, Claude)
+  - Bỏ  khỏi compose (code không đọc), sửa giả định 2 trong DECISIONS.
+  - Nút "Kiểm tra kết nối" bấm được ngay khi điền đủ ô, chưa cần Lưu (có thay đổi thì lưu rồi kiểm).
+  - Lời đồng ý ("ok", "đồng ý nhé", "xác nhận") không gọi model, không bao giờ là xác nhận; đang chờ thì chỉ nhắc câu hỏi kèm nút.
+  - Giữ tiêu chí luật đã hiểu khi model sót; thêm từ đệm (tầm, nào, nhất, phép) để bớt gọi model.
+  - Một câu đổi từ 2 tiêu chí đã chốt trở lên thì dùng giá trị mới và nói rõ cũ → mới; một mâu thuẫn vẫn hỏi.
+  - "Căn thứ N" khi phiên chưa có danh sách: tự tìm theo Brief. Không còn câu trả lời rỗng "Mình chưa có gì để trả lời."
+  - Câu chỉ hỏi về một căn không đổi Brief. Hiểu "chục rưỡi". "Đổi sang tầm X" thì đổi (suy ra). Câu giả định khi không hiểu giá trị nói đúng giá trị đang dùng. Nhãn mock chỉ khi chưa có model.
+  - Model trả JSON một dòng, bỏ trường rỗng: đầu ra 296 → 107 token cho cùng câu (đo thật, ghi ở ARCHITECTURE mục 5).
+  - Đã kiểm: Unknown command: "test"
+
+
+Did you mean this?
+  npm test # Test a package
+To see a list of supported npm commands, run:
+  npm help 233/233, typecheck sạch, chạy lại bộ 13 câu với .
+
 ## Đang dở
 - Chưa có.
 
@@ -107,12 +124,10 @@
 - Khi trả lời bằng tham chiếu căn ("đặt lịch xem căn L001" rồi chọn giờ), câu trả lời gọn vẫn kèm một thẻ tin của căn đó (từ bước resolve_ref). Không sai, chỉ hơi thừa.
 - Gửi tin thật chỉ ghi vào bảng `sent_messages`; UI chỉ thấy qua audit (`send_message.confirm`), chưa có bảng riêng.
 - `docs/sample-log.json` vẫn là bản chạy không model (nhiệm vụ mẫu 0 lần gọi). Số đo thật với Gemini đã ghi ở ARCHITECTURE mục 5; nếu muốn mẫu có lần gọi thật thì chạy lại với khoá và tải lại nhật ký.
-- `docker-compose.yml` và DECISIONS (giả định 2) nói có biến `ALLOW_PRIVATE_BASE_URL=false` để chặn base URL nội bộ, nhưng code không đọc biến này: localhost/LAN luôn được phép. README đã viết đúng hành vi thật. Hoặc làm biến, hoặc bỏ dòng trong compose và sửa DECISIONS.
 - Cache `Understanding` trong phiên (lớp 7 của bảng tiết kiệm token) chưa làm.
 - Danh sách từ đệm của bước phủ câu (`STOP` trong `nlu/rules.ts`) có thể còn thiếu hoặc quá rộng: câu lạ vẫn nên được Claude thử thêm. Nếu một từ nội dung bị coi là từ đệm, ý đó lại bị bỏ qua.
 - `server/test/app.test.ts` còn `it.each(ROUTES)` cho route 501, nay ROUTES rỗng nên không chạy test nào.
 - `time_raw` và `raw` do rules sinh ra ở dạng đã bỏ dấu ("thu 7 nay"); hiển thị cho người dùng thì dùng giá trị đã chuẩn hoá, không dùng raw.
-- (Thấy khi thử B3, thuộc backend) Ở phiên mới, nếu lượt trước là "Có căn nào mới không?" và không có căn mới, câu "đặt lịch xem căn đầu tiên thứ 7 này" trả "Mình chưa có danh sách căn nào để chọn" thay vì dùng kết quả tìm theo Brief. Gõ kèm yêu cầu tìm thì chạy đúng. Chưa sửa (ngoài phạm vi B3).
 - Gửi tin bị lỗi mạng thì chữ vừa gõ không được giữ lại trong ô nhập.
 - Thử bằng curl trên Windows (Git Bash) làm hỏng dấu tiếng Việt trong body; thử API thì dùng `fetch` của Node.
 
@@ -132,4 +147,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-Claude soát `.cursor/B7-REPORT.md`, `.cursor/HANDOFF.md`, bản sửa `tối đa` và khớp khu vực nói tắt. Container cổng 3000 đã rebuild; nhập lại khoá trên tab Cài đặt model nếu cần thử Gemini.
+Nộp bài trước 22:50 (link GitHub hoặc zip). Khoá model chỉ nằm trong RAM: restart container thì nhập lại ở tab Cài đặt model.

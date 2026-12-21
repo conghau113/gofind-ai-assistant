@@ -91,6 +91,18 @@ Không còn là giả định.
 - **Kiểm tra kết nối hiện lý do của provider**, chỉ riêng lần này. Prompt kiểm tra chỉ là "ping", không có dữ liệu người dùng. Chỉ lấy `error.message` (dạng object hoặc mảng như Gemini); che khoá, mọi chuỗi chữ+số liền từ 16 ký tự, và SĐT; cắt 300 ký tự. Lỗi trong lượt chat vẫn chỉ hiện câu do code soạn theo mã HTTP. Lý do: lỗi 404 của Gemini ("model không còn mở cho người dùng mới, dùng model X") trước đây chỉ hiện "sai base URL hoặc tên model", người cài không biết phải sửa gì.
 - **Tab Cài đặt model**: kết quả kiểm tra giữ ở App (chuyển tab không mất) và chỉ còn hiệu lực khi base URL và model chưa đổi. "Lưu và kiểm tra" tự kiểm khi đã có khoá. Nút điền nhanh base URL cho OpenAI, Gemini, Ollama (Docker) chỉ điền ô, không lưu.
 
+### Giả định chọn khi soát lần cuối với model thật (21/12, 21:30–22:10)
+
+- **Nhiều mâu thuẫn trong một câu = yêu cầu tìm mới.** Một câu nói giá trị khác cho từ 2 tiêu chí đã chốt trở lên thì dùng giá trị mới và nêu "cũ → mới" thành giả định (sửa được ở Search Brief). Chỉ một tiêu chí mâu thuẫn thì vẫn hỏi lại, nêu cả hai giá trị (yêu cầu của đề với ngân sách). Lý do: chạy thật thấy hỏi dồn từng mâu thuẫn bắt người dùng bấm 3–4 lượt, trong lúc đó vẫn tìm theo nhu cầu cũ và ra 0 căn.
+- **"Đổi sang tầm X"** (op=change, giá trị ước chừng) thì đổi và ghi là suy ra. "Tầm X" đứng một mình vẫn không ghi đè giá trị đã chốt.
+- **"chục" / "chục rưỡi"** không kèm đơn vị khi nói về tiền là 10 / 15 triệu (cách nói giá thuê quen thuộc).
+- **Câu chỉ hỏi về một căn** ("căn thứ 2 có nuôi chó được không") không đổi Brief, kể cả khi luật hoặc model trích ra tiêu chí.
+- **"Căn thứ N" khi phiên chưa hiện danh sách nào**: tự tìm theo Brief đã lưu (code, 0 token) rồi lấy căn thứ N, và nói rõ đã làm vậy.
+- **Câu chỉ có lời đồng ý** ("ok", "đồng ý", "xác nhận", "được rồi"): không gọi model, không bao giờ là xác nhận. Đang chờ trả lời thì nhắc lại câu hỏi kèm nút; đang có thẻ thì nhắc bấm Xác nhận trên thẻ.
+- **Model sót tiêu chí luật đã hiểu chắc**: giữ tiêu chí của luật cho key model không nhắc tới; goals hợp lại.
+- **Đầu ra model một dòng**, bỏ trường null/rỗng và `op`/`certainty` mặc định; code điền lại trước khi kiểm bằng Zod.
+- **Nút "Kiểm tra kết nối"** bấm được ngay khi đã điền đủ ô (chưa cần bấm Lưu): có thay đổi chưa lưu thì lưu rồi kiểm. Không đổi API trong contract.
+
 ## Kỹ thuật
 
 4. **Server chạy TypeScript trực tiếp** bằng type stripping có sẵn của Node (Node 24 trong container, máy dev dùng Node 22.19 cũng chạy được), không có bước build cho server. Import dùng đuôi `.ts`; tsconfig bật `erasableSyntaxOnly` để không dùng cú pháp Node không bỏ được (enum, namespace…). Lý do: ít công cụ hơn, image build nhanh hơn.

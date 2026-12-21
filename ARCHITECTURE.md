@@ -102,8 +102,10 @@ Bảng chuyển trạng thái (code trong `brief/`):
 | Người dùng nói rõ (`certainty: explicit`), tiêu chí đang missing / inferred / stale | `confirmed`, ghi `confirmed_at` |
 | Suy ra (`implied`, ví dụ "nhà cho 2 vợ chồng + 1 bé" → 2PN) | `inferred`; luôn được nêu thành giả định trong câu trả lời |
 | Người dùng sửa trên màn Brief, bấm nhanh, hoặc nhắc lại rõ ràng | `confirmed`, xoá `conflict` |
-| Nói rõ một giá trị **khác** giá trị đã confirmed, với `op: set` | Giữ giá trị cũ, ghi `conflict`, hỏi lại nêu **cả hai** giá trị |
-| Nói rõ ý muốn đổi (`op: change`, ví dụ "nâng lên 15 triệu") | Ghi giá trị mới, confirmed |
+| Nói rõ một giá trị **khác** giá trị đã confirmed, với `op: set` (chỉ **một** tiêu chí như vậy trong câu) | Giữ giá trị cũ, ghi `conflict`, hỏi lại nêu **cả hai** giá trị |
+| Một câu nói rõ giá trị khác cho **từ 2 tiêu chí** đã confirmed trở lên (ví dụ "tìm căn Quận 3 tối đa 15 triệu 1 phòng ngủ" sau khi đã chốt Bình Thạnh / 12 triệu / 2PN) | Coi là yêu cầu tìm mới: ghi giá trị mới (confirmed) và nêu thành giả định "cũ → mới", sửa lại được ở Search Brief. Lý do: hỏi dồn từng mâu thuẫn mỗi lượt một câu sẽ bắt người dùng bấm 3–4 lượt và trong lúc đó vẫn tìm theo nhu cầu cũ |
+| Nói rõ ý muốn đổi (`op: change`, ví dụ "nâng lên 15 triệu") | Ghi giá trị mới, confirmed. Nếu giá trị mới là ước chừng ("đổi sang tầm chục rưỡi") thì ghi `inferred` và nêu giả định |
+| Câu chỉ hỏi về một căn ("căn thứ 2 có nuôi chó được không") | Không đổi Brief: điều được hỏi không phải nhu cầu mới |
 | `op: remove` hoặc người dùng bấm xoá | `missing`, value = null |
 | `view_date` đã qua so với `clock.ts` | `stale`, hỏi lại khi cần đặt lịch |
 
@@ -226,12 +228,14 @@ Các mức tiết kiệm dưới đây là **ước tính**, so với cách làm
 | 2 | Brief thay lịch sử chat | Gửi model bản tóm tắt Brief khoảng 60–120 token, không gửi lịch sử | 1 000–3 000 token mỗi lượt, tăng dần theo độ dài hội thoại |
 | 3 | Model không thấy tin đăng | Tìm, xếp hạng, so sánh, quãng đường đều bằng code | Khoảng 150–250 token mỗi tin × số tin |
 | 4 | Không gọi model để trả lời | Câu trả lời và nháp tin nhắn soạn bằng template | Bớt hẳn một lần gọi, khoảng 600–1 500 token mỗi lượt |
-| 5 | Đầu ra ngắn có cấu trúc | `Understanding` JSON, prompt hệ thống gọn, `max_tokens` thấp | Đầu ra khoảng 60–150 token |
+| 5 | Đầu ra ngắn có cấu trúc | `Understanding` JSON **một dòng**, bỏ trường null/rỗng và giá trị mặc định (code điền lại), prompt hệ thống gọn, `max_tokens` thấp | Đo thật: đầu ra 47–107 token (trước là 128–296) |
 | 6 | Prompt cố định đặt trước | Phần tĩnh ở đầu, phần động ở cuối để nhà cung cấp cache; ghi riêng `cached_input_tokens` | Tuỳ nhà cung cấp |
 | 7 | Cache trong phiên | Cùng câu đã chuẩn hoá thì dùng lại `Understanding` (**chưa làm**) | 100% với câu lặp |
 | 8 | Dừng sớm, retry có trần | Chỉ gọi lại khi JSON sai khung (1 lần, kèm lỗi ngắn), 429/503 (tối đa 2 lần, có backoff), hoặc 400 vì một tham số (bỏ tham số đó và nhớ); lỗi khác không gọi lại; trần 3 lần mỗi lượt; tới 80% ngân sách subtask thì không gọi lại | Tránh token lãng phí khi lỗi |
 
 Số đo thật cho nhiệm vụ mẫu (`docs/sample-log.json`, tải từ app): luật hiểu trọn câu, nên **0 lần gọi model, 0 token** cho cả 2 lượt (tìm và chọn giờ); cấu hình model rồi cũng vậy, vì model chỉ được gọi khi luật không hiểu hoặc chưa phủ hết câu. Đo thật với `gemini-3.5-flash-lite` (Gemini, API tương thích OpenAI, 21/12/2026, số từ `usage` của provider): câu luật không hiểu ("bạn ơi giúp mình với") → 1 lần gọi agent `nlu`, **547 vào / 65 ra**, 0,9 s; hỏi về một căn ("căn L006 có ban công không?") → 1 lần gọi agent `qa`, **251 vào / 18 ra**, 0,8 s; kiểm tra kết nối 12 vào / 5 ra. Provider không báo token cached cho các lần này.
+
+Đo lại sau khi yêu cầu model trả JSON **một dòng**, bỏ trường null/rỗng và bỏ `op`/`certainty` mặc định (code điền lại khi kiểm): cùng câu "Mình muốn đổi sang Quận 3, 1 phòng ngủ, ngân sách tầm chục rưỡi, nuôi chó, xem nhà chiều chủ nhật này" đầu ra giảm **296 → 107 token**; hai câu khác **217 → 53** và **128 → 47**. Đầu vào tăng khoảng 50 token vì chỉ dẫn dài hơn (phần cố định, provider cache được). Trước khi sửa, model trả JSON thụt lề và từng bị cắt cụt ở trần 300 token, gây JSON hỏng và phải gọi lại.
 
 ### Đánh đổi và ngưỡng bảo vệ chất lượng
 
