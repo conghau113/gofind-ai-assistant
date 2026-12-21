@@ -102,15 +102,34 @@ describe("cài đặt model", () => {
     expect(c[0]).toMatchObject({ purpose: "connection_test", turn: 0, task_id: "unassigned", status: "ok", usage_source: "provider", input_tokens: 600, cached_input_tokens: 512 });
   });
 
-  it("kiểm tra kết nối lỗi 401: thông báo do code soạn, không chép lỗi provider", async () => {
+  it("kiểm tra kết nối lỗi 401: kèm lý do provider nhưng đã che khoá và chuỗi giống khoá", async () => {
     await configure();
-    queue = [{ status: 401, raw: JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}` } }) }];
+    queue = [{ status: 401, raw: JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}. Also sk-proj-AbC123dEf456GhI789jKl0 and 0901234567.` } }) }];
     const r = await call("/api/settings/model/test", "POST");
     expect(r.json.ok).toBe(false);
     expect(r.text).toContain("401");
-    expect(r.text).not.toContain("Incorrect");
+    expect(r.json.message).toContain("Provider báo");
+    expect(r.json.message).toContain("Incorrect API key provided");
     expect(r.text).not.toContain(KEY);
+    expect(r.text).not.toContain("AbC123dEf456GhI789jKl0");
+    expect(hasFullPhone(r.text)).toBe(false);
     expect((await calls())[0]).toMatchObject({ status: "http_error", http_status: 401 });
+  });
+
+  it("kiểm tra kết nối lỗi 404 dạng mảng (Gemini): hiện tên model gợi ý", async () => {
+    await configure();
+    queue = [{ status: 404, raw: JSON.stringify([{ error: { code: 404, message: "This model models/gemini-2.5-flash is no longer available to new users. Please use models/gemini-3.5-flash-lite.", status: "NOT_FOUND" } }]) }];
+    const r = (await call("/api/settings/model/test", "POST")).json;
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("no longer available");
+    expect(r.message).toContain("gemini-3.5-flash-lite");
+  });
+
+  it("lỗi provider trong lượt chat KHÔNG được chép ra (prompt có dữ liệu người dùng)", async () => {
+    await configure();
+    queue = [{ status: 404, raw: JSON.stringify({ error: { message: "PROVIDER-SECRET-TEXT not found" } }) }];
+    const s = await call("/api/chat", "POST", { session_id: sid, message: UNCLEAR });
+    expect(s.text).not.toContain("PROVIDER-SECRET-TEXT");
   });
 });
 

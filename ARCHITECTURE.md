@@ -231,7 +231,7 @@ Các mức tiết kiệm dưới đây là **ước tính**, so với cách làm
 | 7 | Cache trong phiên | Cùng câu đã chuẩn hoá thì dùng lại `Understanding` (**chưa làm**) | 100% với câu lặp |
 | 8 | Dừng sớm, retry có trần | Chỉ gọi lại khi JSON sai khung (1 lần, kèm lỗi ngắn), 429/503 (tối đa 2 lần, có backoff), hoặc 400 vì một tham số (bỏ tham số đó và nhớ); lỗi khác không gọi lại; trần 3 lần mỗi lượt; tới 80% ngân sách subtask thì không gọi lại | Tránh token lãng phí khi lỗi |
 
-Số đo thật cho nhiệm vụ mẫu (`docs/sample-log.json`, tải từ app): luật hiểu trọn câu, nên **0 lần gọi model, 0 token** cho cả 2 lượt (tìm và chọn giờ); cấu hình model rồi cũng vậy, vì model chỉ được gọi khi luật không hiểu câu. Câu luật không hiểu thì tốn 1 lần gọi; số token của lần gọi đó với model thật **chưa đo** (máy phát triển không có model, chưa có khoá). Với provider giả trả `usage` 600 vào / 60 ra, nhật ký ghi đúng 600 / 128 cached / 60 và nguồn `provider`.
+Số đo thật cho nhiệm vụ mẫu (`docs/sample-log.json`, tải từ app): luật hiểu trọn câu, nên **0 lần gọi model, 0 token** cho cả 2 lượt (tìm và chọn giờ); cấu hình model rồi cũng vậy, vì model chỉ được gọi khi luật không hiểu câu. Đo thật với `gemini-3.5-flash-lite` (Gemini, API tương thích OpenAI, 21/12/2026, số từ `usage` của provider): câu luật không hiểu ("bạn ơi giúp mình với") → 1 lần gọi agent `nlu`, **547 vào / 65 ra**, 0,9 s; hỏi về một căn ("căn L006 có ban công không?") → 1 lần gọi agent `qa`, **251 vào / 18 ra**, 0,8 s; kiểm tra kết nối 12 vào / 5 ra. Provider không báo token cached cho các lần này.
 
 ### Đánh đổi và ngưỡng bảo vệ chất lượng
 

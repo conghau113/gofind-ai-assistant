@@ -170,11 +170,13 @@ export type CallSpec<T> = {
   json: boolean;          // cần đầu ra JSON
   validate: Validate<T>;
   meter: Meter;
+  /** Chỉ cho kiểm tra kết nối (prompt "ping", không có dữ liệu người dùng): kèm lý do provider đã làm sạch. */
+  showProviderError?: boolean;
 };
 
 export type CallResult<T> =
   | { ok: true; value: T; tokens: number; latency_ms: number }
-  | { ok: false; reason: "not_configured" | "budget" | "http" | "network" | "invalid_output"; message: string; tokens: number; latency_ms: number };
+  | { ok: false; reason: "not_configured" | "budget" | "http" | "network" | "invalid_output"; message: string; tokens: number; latency_ms: number; detail?: string };
 
 const estimate = (s: string) => Math.ceil(s.length / 3);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -258,6 +260,27 @@ export function extractJson(content: string): unknown {
   }
 }
 
+/** Lý do lỗi provider để hiện cho người cài đặt: chỉ lấy error.message (dạng object hoặc mảng như Gemini),
+ * che khoá, mọi chuỗi dài giống khoá/token và SĐT, cắt 300 ký tự. Không đọc được thì "". */
+export function providerDetail(errText: string): string {
+  let data: unknown;
+  try {
+    data = JSON.parse(errText);
+  } catch {
+    return "";
+  }
+  const first = Array.isArray(data) ? data[0] : data;
+  const msg = (first as { error?: { message?: unknown } } | null)?.error?.message;
+  if (typeof msg !== "string") return "";
+  let t = msg;
+  const key = settings?.api_key;
+  if (key) t = t.split(key).join("***");
+  // chuỗi chữ+số liền ≥ 16 ký tự trông như khoá/token (tên model như "gemini-3.5-flash-lite" có gạch nên không dính)
+  t = t.replace(/[A-Za-z0-9_]{16,}/g, (w) => (/\d/.test(w) && /[A-Za-z]/.test(w) ? "***" : w));
+  t = maskPhones(t).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  return t.length > 300 ? t.slice(0, 300) + "…" : t;
+}
+
 /** Câu báo lỗi cho người dùng theo mã HTTP. Không bao giờ chép nội dung lỗi provider. */
 export function httpMessage(code: number | null): string {
   if (code === null) return "không kết nối được tới model (mạng, quá thời gian, hoặc provider chuyển hướng)";
@@ -274,6 +297,11 @@ export async function callModel<T>(spec: CallSpec<T>): Promise<CallResult<T>> {
   let jsonRetried = false, rateRetries = 0, paramRetries = 0;
   let user = maskPhones(spec.user); // phòng hờ: model không bao giờ nhận số đầy đủ
   const fail = (reason: Exclude<CallResult<T>, { ok: true }>["reason"], message: string): CallResult<T> => ({ ok: false, reason, message, tokens, latency_ms: latency });
+  const withDetail = (f: CallResult<T>, errText: string): CallResult<T> => {
+    if (f.ok || !spec.showProviderError) return f;
+    const d = providerDetail(errText);
+    return d ? { ...f, detail: d } : f;
+  };
   if (!ready()) return fail("not_configured", "chưa cấu hình model");
 
   for (;;) {
@@ -323,7 +351,7 @@ export async function callModel<T>(spec: CallSpec<T>): Promise<CallResult<T>> {
       continue;
     }
     if (r.status === "http_error" && (r.http === 429 || r.http === 503)) {
-      if (rateRetries >= backoffMs.length) return fail("http", httpMessage(r.http));
+      if (rateRetries >= backoffMs.length) return withDetail(fail("http", httpMessage(r.http)), r.errText);
       await sleep(backoffMs[rateRetries++]);
       continue;
     }
@@ -338,7 +366,7 @@ export async function callModel<T>(spec: CallSpec<T>): Promise<CallResult<T>> {
         continue;
       }
     }
-    return fail(r.status === "network_error" ? "network" : "http", httpMessage(r.http));
+    return withDetail(fail(r.status === "network_error" ? "network" : "http", httpMessage(r.http)), r.errText);
   }
 }
 
@@ -350,9 +378,9 @@ export async function testConnection(): Promise<{ ok: boolean; message: string; 
   const r = await callModel({
     purpose: "connection_test", agent: "gateway", subtaskId: null, turn: 0,
     system: "Trả lời đúng JSON {\"ok\":true}.", user: "ping", maxTokens: 20, timeoutMs: 15000, json: false,
-    validate: () => ({ ok: true, value: true }), meter,
+    validate: () => ({ ok: true, value: true }), meter, showProviderError: true,
   });
   return r.ok
     ? { ok: true, message: `Kết nối được, model trả lời sau ${r.latency_ms} ms.`, latency_ms: r.latency_ms }
-    : { ok: false, message: `Không dùng được: ${r.message}.`, latency_ms: r.latency_ms };
+    : { ok: false, message: `Không dùng được: ${r.message}.${r.detail ? ` Provider báo: "${r.detail}"` : ""}`, latency_ms: r.latency_ms };
 }

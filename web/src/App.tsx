@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BriefPanel } from "@/components/app/BriefPanel";
 import { Chat } from "@/components/app/Chat";
 import { LogsPanel } from "@/components/app/LogsPanel";
-import { ModelSettings } from "@/components/app/ModelSettings";
+import { ModelSettings, type ModelTest } from "@/components/app/ModelSettings";
 import { PlanPanel } from "@/components/app/PlanPanel";
 import { TopBar } from "@/components/app/TopBar";
 import { api, type Place, type QR } from "@/lib/api";
@@ -18,6 +18,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [pendingText, setPendingText] = useState<string | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
+  const [modelTest, setModelTest] = useState<ModelTest | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -130,7 +131,7 @@ export default function App() {
               <LogsPanel refreshKey={state} busy={busy} run={run} />
             </TabsContent>
             <TabsContent value="settings">
-              <ModelSettings settings={state.settings} busy={busy} run={run} />
+              <ModelSettings settings={state.settings} busy={busy} run={run} test={modelTest} setTest={setModelTest} />
             </TabsContent>
           </Tabs>
         </aside>

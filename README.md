@@ -27,7 +27,7 @@ Nhập base URL tương thích OpenAI Chat Completions, tên model, API Key → 
 | Nhà cung cấp | Base URL | Model ví dụ |
 |---|---|---|
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| Google Gemini (API tương thích OpenAI) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash` |
+| Google Gemini (API tương thích OpenAI) | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` (tài khoản mới không dùng được `gemini-2.5-flash`) |
 | Ollama trên máy chủ (app chạy trong Docker) | `http://host.docker.internal:11434/v1` | `qwen2.5:7b` |
 | Ollama (app chạy trực tiếp, không Docker) | `http://localhost:11434/v1` | `qwen2.5:7b` |
 

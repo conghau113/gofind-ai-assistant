@@ -73,6 +73,11 @@ Không còn là giả định.
 - **Test bằng Docker**: thêm stage `test` trong `Dockerfile` (`docker build --target test .`). Ảnh chạy đã bỏ devDependencies nên không chạy test được; compose chỉ build stage cuối.
 - **`docs/sample-log.json`** là nhật ký tải từ app khi chạy nhiệm vụ mẫu **chưa cấu hình model**: luật hiểu trọn câu nên 0 lần gọi. Không dùng provider giả để làm mẫu, vì số token giả sẽ gây hiểu nhầm.
 
+### Giả định sau khi thử model thật (21/12, tối)
+
+- **Kiểm tra kết nối hiện lý do của provider**, chỉ riêng lần này. Prompt kiểm tra chỉ là "ping", không có dữ liệu người dùng. Chỉ lấy `error.message` (dạng object hoặc mảng như Gemini); che khoá, mọi chuỗi chữ+số liền từ 16 ký tự, và SĐT; cắt 300 ký tự. Lỗi trong lượt chat vẫn chỉ hiện câu do code soạn theo mã HTTP. Lý do: lỗi 404 của Gemini ("model không còn mở cho người dùng mới, dùng model X") trước đây chỉ hiện "sai base URL hoặc tên model", người cài không biết phải sửa gì.
+- **Tab Cài đặt model**: kết quả kiểm tra giữ ở App (chuyển tab không mất) và chỉ còn hiệu lực khi base URL và model chưa đổi. "Lưu và kiểm tra" tự kiểm khi đã có khoá. Nút điền nhanh base URL cho OpenAI, Gemini, Ollama (Docker) chỉ điền ô, không lưu.
+
 ## Kỹ thuật
 
 4. **Server chạy TypeScript trực tiếp** bằng type stripping có sẵn của Node (Node 24 trong container, máy dev dùng Node 22.19 cũng chạy được), không có bước build cho server. Import dùng đuôi `.ts`; tsconfig bật `erasableSyntaxOnly` để không dùng cú pháp Node không bỏ được (enum, namespace…). Lý do: ít công cụ hơn, image build nhanh hơn.
