@@ -17,6 +17,23 @@ Viết test cùng lúc với code. Chưa làm cổng xác nhận và gateway mod
 - **executor.ts**: chạy theo topo, song song khi được, `done_when` là hàm code, retry, fallback, replan.
 - **data/seed.json**: ít nhất 20 tin, có tin trùng, giá cũ, SĐT trong mô tả, ít nhất 3 tin chèn chỉ dẫn. Slot từ 22/12/2026 đến giữa 01/2027. Tên và số giả.
 
+## Ban tổ chức đã trả lời qua email (21/12/2026, 16:01)
+Ghi 4 ý này vào `DECISIONS.md` là "đã xác nhận", không còn là giả định:
+1. Lượt xử lý hoàn toàn bằng code được ghi 0 lần gọi model, 0 token. Nhật ký vẫn có nhiệm vụ đó với `calls` rỗng.
+2. Chọn owner từ tin đã nạp là đúng, với điều kiện PHÂN QUYỀN THẬT: vai và user_id lưu ở server, `repo.ts` kiểm owner_id trên từng tin. Bỏ qua vai/user_id client gửi kèm ở các API khác. Từ chối owner không có trong dữ liệu.
+3. Một cấu hình model dùng chung cho cả hệ thống.
+4. Reset không xóa API Key và không làm rỗng tin đăng. Giữ nguyên tin đang có; nếu kho tin đang rỗng thì nạp lại seed. Nhật ký token: email KHÔNG trả lời, vẫn là giả định "giữ, có nút xóa riêng".
+
+Test bắt buộc: owner A không thấy số của owner B ở mọi API; guest gửi kèm role=owner trong query, header, body vẫn bị che; sau Reset thì khóa còn, tin còn, brief và chat mất.
+
+## Sửa ARCHITECTURE.md trước khi viết planner
+Phụ lục JSON bản nháp đang SAI phụ thuộc, không code theo nó:
+- S6 lấy slot cho `S4.top[0]` và S7 đặt lịch căn đó, nên "căn tốt nhất" bị chốt TRƯỚC khi có quãng đường và lịch trống. Sửa: lấy quãng đường và lịch trống cho CẢ top 3, chạy song song, rồi mới có bước chọn căn tốt nhất phụ thuộc cả hai.
+- S8 đọc `S6.slots` nhưng chỉ phụ thuộc S4 và chạy song song với S6. Validator phải bắt được lỗi này: mọi input `Sx.*` đều phải có Sx trong tổ tiên của task.
+- Thiếu giờ thì KHÔNG tạo thẻ, task chờ ở `waiting_input`. Có giờ rồi mới tạo thẻ và điền giờ vào nháp.
+- Thiếu task đặt lịch cuối cùng: `needs_confirmation: true`, trạng thái `waiting_confirmation`, do cổng xác nhận chạy.
+- Tiêu chí `stale` không tính là thiếu: vẫn dùng để tìm và nêu thành giả định. Riêng `view_date` đã qua thì phải hỏi lại khi đặt lịch.
+
 DAG kỳ vọng cho nhiệm vụ mẫu (sinh ra từ goals, không viết cứng): hiểu -> tìm top 3 -> (quãng đường | lịch trống) -> chọn căn tốt nhất -> (soạn nháp có "[giờ xem]" | hỏi giờ) -> điền giờ và lập thẻ -> đặt lịch (needs_confirmation). Căn đầu không có lịch ngày đó thì chọn căn kế và nói lý do.
 
 **Xong khi:** test xanh; `POST /api/chat` với 3 yêu cầu tìm nhà khác nhau trả tin thật, không cần model.
