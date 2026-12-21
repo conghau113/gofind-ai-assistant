@@ -16,6 +16,13 @@
   - Route thật (`server/src/api.ts`): `GET /api/state`, `POST /api/chat`, `PATCH/DELETE /api/brief/:key`, `GET /api/listings`, `GET /api/owners`, `POST /api/admin/import|session|reset`, `PUT /api/admin/role|clock|task`.
   - Đã kiểm: `npm test` 139/139 xanh (10 file); `npm run typecheck` sạch; chạy server thật (`node src/index.ts`) và `POST /api/chat` với 3 yêu cầu khác nhau đều trả tin thật, `mode: code`, SĐT đã che. Nhiệm vụ mẫu: chọn L001 (L017 không có lịch T7 26/12), hỏi giờ kèm 2 khung; bấm giờ → plan v2, bước đặt lịch `waiting_confirmation`.
 
+- **B2b — Sửa sau khi soi B2** (21/12, khoảng 17:00)
+  - `normalize/phone.ts`: dấu ngăn là mọi chuỗi ≤ 5 ký tự không phải chữ/số (trừ `:`), kể cả ký tự ẩn; chuẩn hoá `+84 (0)`, `+84.0…`, `0084`. Không che nhầm giá, khoảng giá, ngày, giờ ISO, toạ độ, id tin (có test).
+  - Test API mới: nạp 9 tin chứa SĐT lắt léo ở title/description/address_hint, quét `/api/listings`, `/api/chat`, `/api/state` với guest, renter, owner khác. Helper `leaksPhone` trong `api.test.ts` bỏ uuid trước khi quét (uuid đôi khi trông giống SĐT, từng làm test đỏ ngẫu nhiên).
+  - `nlu/rules.ts`: mốc chưa có dữ liệu hiện đúng chữ gốc ("trường RMIT"), cắt "bao xa / mất bao nhiêu / mấy km".
+  - `normalize/date.ts`: nhận "27 tháng 12" và "ngày 27 tháng 12".
+  - Đã kiểm: `npm test` 169/169 xanh (chạy 4 lần liên tiếp), `npm run typecheck` sạch; server thật (cổng 3917, vì 3000 đang có tiến trình khác) trả `Chưa có dữ liệu địa điểm "trường RMIT"` và `view_date = 2026-12-27`.
+
 ## Đang dở
 - Chưa có.
 

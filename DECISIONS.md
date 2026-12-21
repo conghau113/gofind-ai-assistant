@@ -34,6 +34,9 @@ Không còn là giả định.
 - **Căn mới**: `posted_at` sau mốc `last_checked_at` của user. Mốc cập nhật sau mỗi lượt có bước tìm. Lần đầu (chưa có mốc) thì liệt kê các căn khớp và nói rõ là lần đầu.
 - **Kế hoạch đang chờ** (chờ giờ, chờ chọn căn) lưu theo phiên. Bấm nút hoặc trả lời ngắn ("15h", "căn thứ 2") thì dựng lại kế hoạch cùng id, `version + 1`, chỉ áp tiêu chí mới của câu trả lời. Câu khác thì bỏ kế hoạch chờ, lập kế hoạch mới.
 - **Lập thẻ xác nhận** để sang B4: ở B2 bước "điền giờ và lập thẻ" chỉ tạo `params`, bước đặt lịch dừng ở `waiting_confirmation`, chưa có `Confirmation` nào.
+- **Che SĐT (B2b)**: giữa hai chữ số cho phép tối đa 5 ký tự không phải chữ, không phải số (kể cả gạch dài, `/`, `_`, phẩy, ký tự ẩn); nhận đầu `+84`, `+84 (0)`, `0084`, `84`, `0`. Riêng dấu `:` không tính là dấu ngăn, để giờ dạng `09:00:00+07:00` không bị che nhầm. Đánh đổi: một số viết kiểu `0901:234:567` sẽ không bị che; chọn vậy vì giờ ISO xuất hiện ở mọi tin.
+- **Mốc chưa có dữ liệu (B2b)**: hiện đúng chữ người dùng gõ (lấy lại từ câu gốc, giữ dấu và hoa thường), cắt trước "bao xa", "(mất) bao nhiêu", "bao lâu", "mấy km", "mấy phút", "không".
+- **Ngày "27 tháng 12" (B2b)**: nhận cả có và không có chữ "ngày". Nếu sau số tháng là đơn vị tiền ("6 tháng 12 triệu") thì không coi là ngày.
 - **Seed** nằm ở `server/src/data/seed.json` (không để ở `data/` vì thư mục đó là volume của container, sẽ che mất file). Tin chèn chỉ dẫn L006 được đặt giá không rẻ nhất, để kết quả xếp hạng không trông như chỉ dẫn có tác dụng.
 
 ## Kỹ thuật
