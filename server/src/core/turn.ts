@@ -137,6 +137,10 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
         modelNote = `Mình chưa hiểu hết câu (còn: ${rules.leftover.join(", ")}). Đang dùng phần luật đọc được.`;
       }
     }
+    // Câu nói rõ ý đổi ("đổi sang", "chuyển sang", "đổi thành"): mọi tiêu chí trong câu là op=change, không phụ thuộc model gắn nhãn
+    if (/\b(doi|chuyen) (sang|thanh|qua)\b/.test(fold(userText))) {
+      understanding = { ...understanding, criteria: understanding.criteria.map((c) => (c.op === "set" ? { ...c, op: "change" } : c)) };
+    }
     // Hỏi về một căn ("căn thứ 2 có nuôi chó được không") không phải nhu cầu mới: không đổi Brief, không sinh mâu thuẫn
     if (understanding.listing_ref && understanding.question && understanding.goals.every((g) => g === "ask_listing")) {
       understanding = { ...understanding, criteria: [] };

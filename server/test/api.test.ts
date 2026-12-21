@@ -189,6 +189,13 @@ describe("mâu thuẫn và tham chiếu khi đổi dữ kiện", () => {
     expect(last(s).question ?? "").not.toMatch(/Bạn đã chốt/);
   });
 
+  it("'đổi sang tầm 15 triệu' thì đổi ngân sách (suy ra), không giữ giá trị cũ", async () => {
+    await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ");
+    const s = await chat(sid, "đổi sang tầm 15 triệu nhé");
+    expect(s.brief.budget_max.value).toBe(15_000_000);
+    expect(s.brief.budget_max.conflict).toBeNull();
+  });
+
   it("hỏi về một căn ('căn thứ 2 có nuôi chó được không') không đổi Brief, không sinh mâu thuẫn", async () => {
     await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ nuôi mèo");
     const s = await chat(sid, "căn thứ 2 có nuôi chó được không");

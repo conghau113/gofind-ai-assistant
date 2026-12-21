@@ -94,7 +94,7 @@ Không còn là giả định.
 ### Giả định chọn khi soát lần cuối với model thật (21/12, 21:30–22:10)
 
 - **Nhiều mâu thuẫn trong một câu = yêu cầu tìm mới.** Một câu nói giá trị khác cho từ 2 tiêu chí đã chốt trở lên thì dùng giá trị mới và nêu "cũ → mới" thành giả định (sửa được ở Search Brief). Chỉ một tiêu chí mâu thuẫn thì vẫn hỏi lại, nêu cả hai giá trị (yêu cầu của đề với ngân sách). Lý do: chạy thật thấy hỏi dồn từng mâu thuẫn bắt người dùng bấm 3–4 lượt, trong lúc đó vẫn tìm theo nhu cầu cũ và ra 0 căn.
-- **"Đổi sang tầm X"** (op=change, giá trị ước chừng) thì đổi và ghi là suy ra. "Tầm X" đứng một mình vẫn không ghi đè giá trị đã chốt.
+- **"Đổi sang tầm X"** (op=change, giá trị ước chừng) thì đổi và ghi là suy ra. Câu có "đổi sang / chuyển sang / đổi thành" thì code coi mọi tiêu chí trong câu là op=change, không phụ thuộc model gắn nhãn (chạy thật thấy model lúc gắn change, lúc gắn set cho cùng câu). "Tầm X" đứng một mình vẫn không ghi đè giá trị đã chốt.
 - **"chục" / "chục rưỡi"** không kèm đơn vị khi nói về tiền là 10 / 15 triệu (cách nói giá thuê quen thuộc).
 - **Câu chỉ hỏi về một căn** ("căn thứ 2 có nuôi chó được không") không đổi Brief, kể cả khi luật hoặc model trích ra tiêu chí.
 - **"Căn thứ N" khi phiên chưa hiện danh sách nào**: tự tìm theo Brief đã lưu (code, 0 token) rồi lấy căn thứ N, và nói rõ đã làm vậy.
