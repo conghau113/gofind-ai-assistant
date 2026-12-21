@@ -96,7 +96,11 @@ Không còn là giả định.
 
 - Claude lập kế hoạch các bước (`docs/steps/`), Claude Code viết code và tài liệu theo từng bước, tác giả duyệt và chịu trách nhiệm về mọi dòng code nộp.
 - Cursor (Grok) kiểm tra B6, sửa lỗi luật hiểu một phần câu rồi bỏ sót ý, ghi chú ở `.cursor/HANDOFF.md` để Claude soát lại.
+- Cursor (Grok) chạy B7 nghiệm thu trên clone sạch, không sửa code sản phẩm. Báo cáo ở `.cursor/B7-REPORT.md`.
 
 ## Phần còn thiếu (theo ưu tiên)
 
-Cập nhật khi hết giờ.
+1. **Bắt buộc:** câu dạng `Quận N tối đa X triệu` bị đọc N tỷ và mất khu vực (`money.ts`: `tối`/`toi` trùng đơn vị `tỏi`). Sửa parser + test, không hard-code tên quận.
+2. `ALLOW_PRIVATE_BASE_URL` được ghi ở compose và giả định 2 nhưng code không đọc. Hoặc làm biến, hoặc bỏ dòng compose và sửa DECISIONS cho khớp README.
+3. Cache `Understanding` trong phiên chưa làm.
+4. Các lỗi nhỏ còn lại ghi ở `PROGRESS.md` (gửi tin chỉ thấy qua audit, sample-log 0 lần gọi, ROUTES test rỗng, ô nhập mất chữ khi lỗi mạng).

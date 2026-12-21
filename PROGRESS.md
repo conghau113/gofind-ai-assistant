@@ -81,10 +81,18 @@
   - Đã kiểm: `npm test` 222/222, typecheck sạch, build xong. Server thử cổng 3917 + Gemini thật: nhiệm vụ mẫu `mode: code`, 0 lần gọi; "ví tiền tầm chục củ thôi" → ngân sách 10 triệu, `mode: code`; "vợ chồng mình mới cưới... Phú Nhuận... tầm chục củ" trên Brief trống → `mode: llm`, Phú Nhuận, 10 triệu inferred, nhắc "yên tĩnh"; "gần trường đại học, giá sinh viên, ở ghép cũng được" → `mode: llm`, unsupported "giá sinh viên, ở ghép cũng được". Khoá không có trong `/api/logs`.
   - Ghi chú cho Claude soát: `.cursor/HANDOFF.md`.
 
+- **B7 — Nghiệm thu** (21/12, khoảng 20:05, Cursor)
+  - Không sửa code sản phẩm. Clone sạch `E:\web\gofind-b7-clone` tại `4388b67`. `docker compose build --no-cache` + healthy: **376 giây**.
+  - `node /e/web/gofind-b7-clone/b7-run.mjs`: 31/33 đạt. Hai câu fail cùng một lỗi: `"Quận 3 tối đa 15 triệu"` và `"Quận 1 tối đa 1 triệu studio"`.
+  - Sáu cổng loại: chưa thấy thủng (chi tiết `.cursor/B7-REPORT.md`). Provider giả 2 lần gọi khớp 2 dòng CallLog. Khoá giả không có trong DB/WAL/log/response.
+  - UI clone: Reset, đặt giờ, mã T1, nhiệm vụ mẫu, tab Kế hoạch, chọn giờ, thẻ xác nhận, đặt L001, Nhật ký/audit, Cài đặt model, Nạp JSON, đổi vai, Phiên mới giữ Brief renter.
+  - Báo cáo đầy đủ: `.cursor/B7-REPORT.md`. Handoff Claude: `.cursor/HANDOFF.md`.
+
 ## Đang dở
-- Chưa có.
+- Chưa có. B7 đã chạy xong phần nghiệm thu. Lỗi `"Quận N tối đa"` chưa sửa (B7 cấm sửa code).
 
 ## Lỗi còn lại / chưa làm (đúng phạm vi bước sau)
+- **Bắt buộc, chưa sửa:** `"Quận 3 tối đa 15 triệu"` / `"Q3 tối đa 15 triệu"` bị `findMoneyPhrase` đọc `"3 toi"` thành 3 tỷ, mất khu vực. `"dưới 15 triệu"` thì đúng. Xem `server/src/normalize/money.ts` (`UNIT_RE` có `toi`, `fold` biến `tối` thành `toi`).
 - Khi trả lời bằng tham chiếu căn ("đặt lịch xem căn L001" rồi chọn giờ), câu trả lời gọn vẫn kèm một thẻ tin của căn đó (từ bước resolve_ref). Không sai, chỉ hơi thừa.
 - Gửi tin thật chỉ ghi vào bảng `sent_messages`; UI chỉ thấy qua audit (`send_message.confirm`), chưa có bảng riêng.
 - `docs/sample-log.json` vẫn là bản chạy không model (nhiệm vụ mẫu 0 lần gọi). Số đo thật với Gemini đã ghi ở ARCHITECTURE mục 5; nếu muốn mẫu có lần gọi thật thì chạy lại với khoá và tải lại nhật ký.
@@ -113,4 +121,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-Claude soát `.cursor/HANDOFF.md` và bản sửa phủ câu. Nếu ổn thì `docs/steps/B7-nghiem-thu.md`. Container cổng 3000 cần `docker compose up --build` rồi nhập lại khoá.
+Claude soát `.cursor/B7-REPORT.md` và `.cursor/HANDOFF.md`. Ưu tiên sửa lỗi `"Quận N tối đa"` rồi chạy lại hai câu fail. Container cổng 3000 cần stack gốc `E:\web\test` và nhập lại khoá trên tab Cài đặt model.
