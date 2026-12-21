@@ -14,6 +14,15 @@ export function isOverridden(): boolean {
   return offsetMs !== null;
 }
 
+/** Độ lệch so với giờ thật (để lưu lại qua lần khởi động sau). */
+export function getOffset(): number | null {
+  return offsetMs;
+}
+
+export function setOffset(ms: number | null): void {
+  offsetMs = ms;
+}
+
 /** iso = null: về giờ thật. Trả về false nếu iso không hợp lệ. */
 export function setNow(iso: string | null): boolean {
   if (iso === null) {
