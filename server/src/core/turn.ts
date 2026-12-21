@@ -1,4 +1,5 @@
-// Một lượt chat: hiểu câu -> dựng kế hoạch -> chạy -> trả lời. B2: hiểu câu bằng rules (0 token).
+// Một lượt chat: hiểu câu -> dựng kế hoạch -> chạy -> trả lời.
+// Hiểu câu: rules trước (0 token). Rules không hiểu và đã cấu hình model thì gọi model qua gateway (một lần, retry có trần).
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { ChatBody, TChatMessage, TPlan, TUnderstanding } from "../../../shared/contract.ts";
@@ -8,10 +9,12 @@ import { decide, financeLegalRequests } from "../actions/policy.ts";
 import { maskPhones } from "../normalize/phone.ts";
 import { fold } from "../normalize/text.ts";
 import { parseRules } from "../nlu/rules.ts";
+import { newTurnMeter, nextTurn, ready as modelReady, recordTurn, subMeter } from "../llm/gateway.ts";
+import { understandWithModel } from "../llm/understand.ts";
 import { taskId, viewer } from "../state.ts";
 import { confirmKey, editKey, KEYS, loadBrief, removeKey, saveBrief, setLastChecked, type Key } from "./brief.ts";
 import { execute } from "./executor.ts";
-import { buildPlan } from "./planner.ts";
+import { buildPlan, UNDERSTAND_BUDGET } from "./planner.ts";
 import { renderReply } from "./reply.ts";
 import { saveLastResults, saveMessage, savePlan, sessionState, type Pending } from "./session.ts";
 import { makeHandlers, type TurnCtx } from "./tasks.ts";
@@ -28,6 +31,13 @@ const isKey = (k: unknown): k is Key => typeof k === "string" && (KEYS as readon
 
 export async function handleChat(sessionId: string, body: Body): Promise<void> {
   const { user_id: userId } = viewer();
+  const t0 = Date.now();
+  const turn = nextTurn();
+  const meter = newTurnMeter();
+  let s1Tokens = 0;
+  let usedModel = false;   // lượt này hiểu câu bằng model
+  let mockMode = false;    // rules không hiểu, chưa cấu hình model
+  let modelNote: string | null = null;
   const st = sessionState(sessionId);
   let brief = loadBrief(userId);
   const userText = maskPhones(body.message ?? body.quick_reply!.label).slice(0, 4000);
@@ -77,7 +87,18 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
       understanding = U(["unclear"]);
     }
   } else {
-    understanding = parseRules(userText).understanding;
+    const rules = parseRules(userText);
+    understanding = rules.understanding;
+    if (!rules.complete && modelReady()) {
+      const r = await understandWithModel(userText, brief, turn, subMeter(meter, UNDERSTAND_BUDGET));
+      s1Tokens = r.tokens;
+      if (r.ok) {
+        understanding = r.value;
+        usedModel = true;
+      } else {
+        modelNote = `Không dùng được model (${r.message}), mình đọc câu bằng luật sẵn có nên có thể sót ý.`;
+      }
+    } else if (!rules.complete) mockMode = true;
     // Câu trả lời ngắn cho câu hỏi đang chờ: "9h", "căn thứ 2"
     const onlyTime = understanding.time_raw && understanding.goals.every((g) => g === "book_viewing") &&
       understanding.criteria.every((c) => c.key === "view_date") && !understanding.listing_ref;
@@ -107,20 +128,28 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
     hasRef,
   });
 
+  plan.subtasks[0].tokens_used = s1Tokens; // S1 luôn là bước hiểu câu
+
   const ctx: TurnCtx = {
     userId, sessionId, refused: refused.map((r) => r.label), agreeInChat, messageId: userMsg.id, understanding, brief, apply, resume,
     chosen: pending?.chosen ?? {},
     lastResults: st.lastResults,
+    turn, meter,
     render: (outputs, p, k) => renderReply(ctx, outputs, p, k),
   };
   const result = await execute(plan, makeHandlers(ctx, plan, kinds));
   const out = result.outputs[result.plan.subtasks.find((t) => kinds[t.id] === "reply")!.id];
   const msg = (out?.message as TChatMessage | undefined) ?? fallbackMessage(result.plan);
+  const answerByModel = Object.entries(kinds).some(([id, k]) => k === "answer" && result.outputs[id]?.model === true);
+  msg.mode = usedModel || answerByModel ? "llm" : mockMode ? "mock" : "code";
+  if (modelNote) msg.text = `${modelNote}
+${msg.text}`;
 
   saveMessage(sessionId, msg);
   const shown = msg.listings.map((l: View) => l.id);
   if (shown.length && !kindsHas(kinds, "resolve_ref")) saveLastResults(sessionId, shown);
   if (Object.values(kinds).includes("search")) setLastChecked(userId, toVnIso());
+  recordTurn(turn, Date.now() - t0, result.plan);
   const stillWaiting = result.plan.subtasks.some((t) => t.status === "waiting_input");
   savePlan(sessionId, result.plan, stillWaiting ? {
     understanding, request: plan.request, plan_id: result.plan.id, version: result.plan.version, chosen: ctx.chosen,

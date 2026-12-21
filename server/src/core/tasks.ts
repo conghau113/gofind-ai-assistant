@@ -4,6 +4,8 @@ import type { TPlan, TSearchBrief, TUnderstanding } from "../../../shared/contra
 import { formatSlot, vnDate } from "../clock.ts";
 import { createConfirmation, GateError } from "../actions/confirm.ts";
 import { viewById } from "../data/repo.ts";
+import { askListing } from "../llm/ask.ts";
+import { ready as modelReady, subMeter, type TurnMeter } from "../llm/gateway.ts";
 import { maskPhones } from "../normalize/phone.ts";
 import { fold, formatVnd } from "../normalize/text.ts";
 import { normalizeCriteria, type Ambiguity } from "../nlu/normalize.ts";
@@ -26,6 +28,8 @@ export type TurnCtx = {
   resume: boolean;
   chosen: { slot?: string; listing_id?: string; time?: string; dates?: string[] | null };
   lastResults: string[];
+  turn: number;                   // số lượt trong nhiệm vụ (CallLog.turn)
+  meter: TurnMeter;               // trần số lần gọi model của cả lượt
   render: (outputs: Outputs, plan: TPlan, kinds: Record<string, Kind>) => Record<string, unknown>;
 };
 
@@ -53,6 +57,8 @@ export function resolveRef(ref: string, last: string[]): string | null {
   return null;
 }
 
+const NO_FIELD = "dữ liệu tin không có thông tin này, bạn nên hỏi trực tiếp chủ nhà.";
+
 /** Trả lời bằng trường dữ liệu có cấu trúc. Không bao giờ chép mô tả tin vào câu trả lời. */
 function answerFromFields(l: View, question: string | null): string {
   const q = fold(question ?? "");
@@ -64,7 +70,7 @@ function answerFromFields(l: View, question: string | null): string {
   if (/\b(dien tich|rong|m2)\b/.test(q)) return `${head}: ${l.size_m2} m².`;
   if (/\b(o dau|dia chi|khu nao|cho nao)\b/.test(q)) return `${head}: ${l.area}${l.address_hint ? `, ${l.address_hint}` : ""}.`;
   if (/\b(lich|xem|gio|khi nao)\b/.test(q)) return `${head}: ${l.viewing_slots.length ? `còn trống ${l.viewing_slots.slice(0, 5).map(formatSlot).join(", ")}` : "chưa có lịch trống"}.`;
-  return `${head}: dữ liệu tin không có thông tin này, bạn nên hỏi trực tiếp chủ nhà.`;
+  return `${head}: ${NO_FIELD}`;
 }
 
 const petPolicy = (p: string) => ({ none: "không cho nuôi", cat_ok: "cho nuôi mèo", dog_ok: "cho nuôi chó", all_ok: "cho nuôi chó và mèo", unknown: "chưa rõ, cần hỏi chủ" } as Record<string, string>)[p] ?? p;
@@ -151,10 +157,17 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
       return { status: "done", output: { top: [l], listing: l } };
     },
 
-    answer: (outputs) => {
+    answer: async (outputs, task) => {
       const l = o(outputs, "resolve_ref")?.listing as View | undefined;
       if (!l) return { status: "skipped", error: "chưa rõ căn nào" };
-      return { status: "done", output: { answer: answerFromFields(l, ctx.understanding.question) } };
+      const byFields = answerFromFields(l, ctx.understanding.question);
+      // Có trường dữ liệu thì trả bằng code. Không có thì hỏi model với đúng một căn (đã che số); không cấu hình model thì thôi.
+      if (!byFields.endsWith(NO_FIELD) || !ctx.understanding.question || !modelReady()) return { status: "done", output: { answer: byFields } };
+      const r = await askListing(l, ctx.understanding.question, task.id, ctx.turn, subMeter(ctx.meter, task.budget));
+      task.tokens_used += r.tokens;
+      if (r.ok) return { status: "done", output: { answer: `${l.id} · ${l.title}: ${r.value} (model đọc mô tả tin, nên kiểm lại với chủ nhà)`, model: true } };
+      const why = r.reason === "budget" ? "đã hết ngân sách gọi model của lượt này" : r.message;
+      return { status: "done", output: { answer: `${byFields} (Chưa đọc được mô tả tin: ${why}.)` } };
     },
 
     distance: (outputs) => {

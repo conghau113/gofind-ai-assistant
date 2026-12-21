@@ -1,7 +1,7 @@
 // Route đã làm ở B2. Vai và user_id chỉ lấy từ state ở server; mọi role/user_id client gửi kèm đều bị bỏ qua.
 import type { Context, Hono } from "hono";
 import { z } from "zod";
-import { ActionParams, BriefKey, BriefValues, ChatBody, ImportBody, Role, type TAppState } from "../../shared/contract.ts";
+import { ActionParams, BriefKey, BriefValues, ChatBody, ImportBody, ModelSettingsBody, Role, type TAppState } from "../../shared/contract.ts";
 import { auditLog, cancelConfirmation, confirmConfirmation, editConfirmation, GateError, listConfirmations } from "./actions/confirm.ts";
 import { isOverridden, setNow, setOffset, toVnIso } from "./clock.ts";
 import { editKey, loadBrief, removeKey, saveBrief } from "./core/brief.ts";
@@ -9,6 +9,8 @@ import { messages, sessionState } from "./core/session.ts";
 import { handleChat } from "./core/turn.ts";
 import { ensureSeed, importData, ownerExists, owners, placeById, places, resolvePlace, views } from "./data/repo.ts";
 import { db, kvSet } from "./db.ts";
+import { checkBaseUrl, clearKey, clearLogs, saveSettings, settingsView, testConnection } from "./llm/gateway.ts";
+import { evalLog } from "./llm/logs.ts";
 import { newSession, resolveSession, saveClock, setTaskId, setViewer, taskId, viewer } from "./state.ts";
 
 type ErrStatus = 400 | 403 | 404 | 409 | 500 | 501;
@@ -34,7 +36,7 @@ export function appState(sessionId: string): TAppState {
     now: toVnIso(), clock_overridden: isOverridden(), brief: loadBrief(v.user_id),
     messages: messages(sessionId), plan: sessionState(sessionId).plan,
     confirmations: listConfirmations(sessionId),
-    settings: { base_url: null, model: null, key_masked: null, mode: "mock" }, // B5
+    settings: settingsView(),
   };
 }
 
@@ -117,6 +119,30 @@ export function registerApi(app: Hono): void {
     return gate(c, () => cancelConfirmation(c.req.param("id"), body.session_id));
   });
   app.get("/api/audit", (c) => c.json(auditLog()));
+
+  // Cài đặt model. Khoá chỉ nằm trong RAM của gateway; response chỉ có khoá đã che.
+  app.get("/api/settings/model", (c) => c.json(settingsView()));
+  app.put("/api/settings/model", async (c) => {
+    const body = await parse(c, ModelSettingsBody);
+    if (body instanceof Response) return body;
+    const bad = checkBaseUrl(body.base_url);
+    if (bad) return err(c, 400, "bad_base_url", bad);
+    return c.json(saveSettings(body));
+  });
+  app.delete("/api/settings/model", (c) => c.json(clearKey()));
+  app.post("/api/settings/model/test", async (c) => c.json(await testConnection()));
+
+  app.get("/api/logs", (c) => {
+    const log = evalLog();
+    if (c.req.query("download") === "1") {
+      c.header("content-disposition", `attachment; filename="gofind-log-${log.run_id}.json"`);
+    }
+    return c.json(log);
+  });
+  app.delete("/api/logs", (c) => {
+    clearLogs();
+    return c.json({ ok: true });
+  });
 
   app.post("/api/admin/import", async (c) => {
     const body = await parse(c, ImportBody);

@@ -32,7 +32,7 @@ describe("planner", () => {
     expect(plan.subtasks.filter((t) => t.needs_confirmation)).toHaveLength(1);
     expect(plan.parallel_groups).toEqual(expect.arrayContaining([[id("distance"), id("slots")], [id("draft"), id("resolve_time")]]));
     expect(plan.sync_points).toEqual([id("pick_best"), id("prepare_booking"), id("reply")]);
-    expect(plan.total_budget.model_calls).toBe(2);
+    expect(plan.total_budget.model_calls).toBe(3); // chỉ S1 gọi model: 1 lần + tối đa 2 lần gọi lại
     expect(validatePlan(plan)).toEqual([]);
   });
 

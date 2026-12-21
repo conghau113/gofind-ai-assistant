@@ -12,14 +12,7 @@ const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL("../../web/dist",
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 // Route trong shared/contract.ts CHƯA làm (trả 501). Route đã làm nằm ở api.ts.
-export const ROUTES: [Method, string][] = [
-  ["GET", "/api/logs"],
-  ["DELETE", "/api/logs"],
-  ["GET", "/api/settings/model"],
-  ["PUT", "/api/settings/model"],
-  ["DELETE", "/api/settings/model"],
-  ["POST", "/api/settings/model/test"],
-];
+export const ROUTES: [Method, string][] = [];
 
 export function apiError(c: Context, status: 400 | 403 | 404 | 409 | 500 | 501, code: string, message: string) {
   return c.json({ error: { code, message } }, status);

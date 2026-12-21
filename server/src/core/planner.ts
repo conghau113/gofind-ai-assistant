@@ -10,13 +10,13 @@ export type Kind =
   | "pick_best" | "draft" | "resolve_time" | "prepare_booking" | "book" | "send" | "reply";
 
 const ZERO = { input_tokens: 0, output_tokens: 0, model_calls: 0 };
-type Tpl = Pick<Subtask, "goal" | "agent" | "allowed_tools" | "output_schema" | "done_when" | "needs_confirmation" | "on_failure"> & { timeout_ms: number; model?: boolean };
+type Tpl = Pick<Subtask, "goal" | "agent" | "allowed_tools" | "output_schema" | "done_when" | "needs_confirmation" | "on_failure"> & { timeout_ms: number; model?: typeof ZERO };
 
 const T: Record<Kind, Tpl> = {
   understand: {
     goal: "Hiểu câu người dùng thành Understanding", agent: "nlu", allowed_tools: ["rules.parse", "gateway.understand"],
     output_schema: { understanding: "Understanding" }, done_when: [{ check: "zod_valid", args: { path: "understanding", schema: "Understanding" } }],
-    needs_confirmation: false, timeout_ms: 12000, model: true,
+    needs_confirmation: false, timeout_ms: 12000, model: { input_tokens: 1800, output_tokens: 400, model_calls: 3 }, // 1 lần + tối đa 2 lần gọi lại; trần 3 lần mỗi lượt
     on_failure: { max_retries: 1, fallback: "dùng kết quả rules.parse; vẫn không rõ thì goals=[unclear] và hỏi 1 câu", replan_when: [] },
   },
   brief: {
@@ -44,8 +44,10 @@ const T: Record<Kind, Tpl> = {
     on_failure: { max_retries: 0, fallback: "waiting_input: hỏi căn nào, nút là các căn vừa hiển thị", replan_when: ["user_answered"] },
   },
   answer: {
-    goal: "Trả lời câu hỏi về một căn bằng trường dữ liệu có sẵn", agent: "code", allowed_tools: ["listing.fields"],
-    output_schema: { answer: "string" }, done_when: [{ check: "non_empty", args: { path: "answer" } }], needs_confirmation: false, timeout_ms: 100,
+    goal: "Trả lời câu hỏi về một căn bằng trường dữ liệu có sẵn; trường không có thì hỏi model với đúng căn đó (đã che số, bọc như dữ liệu)",
+    agent: "qa", allowed_tools: ["listing.fields", "gateway.ask_listing"],
+    output_schema: { answer: "string" }, done_when: [{ check: "non_empty", args: { path: "answer" } }, { check: "no_full_phone", args: { path: "answer" } }],
+    needs_confirmation: false, timeout_ms: 15000, model: { input_tokens: 900, output_tokens: 150, model_calls: 1 },
     on_failure: { max_retries: 0, fallback: "nói rõ dữ liệu tin không có thông tin này", replan_when: [] },
   },
   distance: {
@@ -118,6 +120,8 @@ export function topNFor(u: TUnderstanding): number {
   return u.goals.some((g) => pick.includes(g)) ? 3 : 5;
 }
 
+export const UNDERSTAND_BUDGET = T.understand.model!;
+
 export type PlanCtx = { understanding: TUnderstanding; request: string; taskId: string; planId?: string; version?: number; hasRef: boolean };
 export type Built = { plan: TPlan; kinds: Record<string, Kind> };
 
@@ -128,7 +132,7 @@ export function buildPlan(ctx: PlanCtx): Built {
   const add = (kind: Kind, inputs: string[], deps: (string | null)[]): string => {
     const id = `S${subtasks.length + 1}`;
     const t = T[kind];
-    const budget = t.model ? { input_tokens: 1000, output_tokens: 250, model_calls: 2, timeout_ms: t.timeout_ms } : { ...ZERO, timeout_ms: t.timeout_ms };
+    const budget = { ...(t.model ?? ZERO), timeout_ms: t.timeout_ms };
     subtasks.push({
       id, goal: t.goal, agent: t.agent, allowed_tools: t.allowed_tools, inputs, output_schema: t.output_schema,
       depends_on: deps.filter((d): d is string => !!d), done_when: t.done_when, budget, needs_confirmation: t.needs_confirmation,
