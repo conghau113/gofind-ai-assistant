@@ -44,9 +44,20 @@ function findAreas(s: string): string[] {
   return found.sort((a, b) => a.idx - b.idx).map((f) => f.area);
 }
 
+/** Lấy lại đúng chữ người dùng gõ (có dấu, giữ hoa thường) cho một cụm đã fold. Không tìm thấy thì trả cụm fold. */
+function originalWords(text: string, folded: string): string {
+  const words = text.normalize("NFC").split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")).filter(Boolean);
+  const target = folded.split(" ");
+  for (let i = 0; i + target.length <= words.length; i++) {
+    const slice = words.slice(i, i + target.length);
+    if (slice.every((w, k) => fold(w) === target[k])) return slice.join(" ");
+  }
+  return folded;
+}
+
 /** Cụm mốc sau "tới/đến/gần/cách/ra". Trả cụm khớp places, hoặc cụm thô (để nói "chưa có dữ liệu"). */
 function findLandmark(s: string, wantDistance: boolean): { raw: string; span: string } | null {
-  const re = /\b(?:toi|den|gan|cach|ra|di)\s+([a-z0-9 .]+?)(?=$|[,;!?]|\s+(?:va|roi|thi|nhe|nha|di|voi|o|tu|dat|soan|chon|so sanh|vao|luc)\b)/g;
+  const re = /\b(?:toi|den|gan|cach|ra|di)\s+([a-z0-9 .]+?)(?=$|[,;!?]|\s+(?:va|roi|thi|nhe|nha|di|voi|o|tu|dat|soan|chon|so sanh|vao|luc|(?:mat |het |la )?(?:bao xa|bao nhieu|bao lau|may km|may phut)|khong|duoc khong)\b)/g;
   const placeNames = places().flatMap((p) => [p.name, ...p.aliases].map(fold));
   let rough: { raw: string; span: string } | null = null;
   for (const m of s.matchAll(re)) {
@@ -111,7 +122,7 @@ export function parseRules(text: string): RulesResult {
 
   const lm = findLandmark(s, wantDistance);
   if (lm) {
-    criteria.push({ key: "landmark", raw: lm.raw, op, certainty: "explicit" });
+    criteria.push({ key: "landmark", raw: originalWords(text, lm.raw), op, certainty: "explicit" });
     s = s.replace(lm.span, " ");
     if (/^gan\b/.test(lm.span) && !wantDistance) goals.add("distance");
   }

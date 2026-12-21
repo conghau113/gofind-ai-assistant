@@ -59,6 +59,15 @@ describe("rules", () => {
     expect(n.notes.join(" ")).toContain("Chưa có dữ liệu địa điểm");
   });
 
+  it.each([
+    ["căn L001 cách trường RMIT bao xa?", "trường RMIT"],
+    ["từ căn đó tới Đầm Sen mất bao nhiêu km", "Đầm Sen"],
+    ["gần chợ Bà Chiểu không", "chợ Bà Chiểu"],
+  ])("mốc chưa có dữ liệu hiện đúng chữ người dùng gõ: %s", (text, shown) => {
+    const { n } = values(text);
+    expect(n.notes.join(" ")).toContain(`Chưa có dữ liệu địa điểm "${shown}"`);
+  });
+
   it("cuối tuần là mơ hồ; yêu cầu chưa lọc được thì vào unsupported", () => {
     const { u, n } = values("tìm căn Bình Thạnh có ban công, xem cuối tuần");
     expect(n.ambiguities[0]).toMatchObject({ key: "view_date", candidates: ["2026-12-26", "2026-12-27"] });

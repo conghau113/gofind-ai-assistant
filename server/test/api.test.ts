@@ -41,6 +41,14 @@ describe("POST /api/chat trả tin thật, không cần model", () => {
   });
 });
 
+it("mốc chưa có dữ liệu: câu trả lời hiện đúng chữ người dùng gõ", async () => {
+  await chat(sid, "tìm căn Bình Thạnh dưới 12 triệu");
+  const s = await chat(sid, "cách trường RMIT bao xa?");
+  const all = JSON.stringify([last(s).text, last(s).assumptions]);
+  expect(all).toContain('\\"trường RMIT\\"');
+  expect(all).not.toMatch(/truong rmit|bao xa/);
+});
+
 describe("nhiệm vụ mẫu", () => {
   it("hỏi giờ kèm khung trống, chưa tạo thẻ; chọn giờ thì điền giờ vào nháp, chờ xác nhận", async () => {
     const s1 = await chat(sid, SAMPLE);
