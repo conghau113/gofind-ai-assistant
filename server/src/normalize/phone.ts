@@ -1,14 +1,17 @@
 // Che số điện thoại VN trong văn bản. Dùng cho title, description, address_hint, contact, tin nhắn, log.
 // Che thành 3 số đầu + * + 3 số cuối (dạng 0xxx), ví dụ 090****567.
 
-// Ứng viên: bắt đầu bằng +84 / 84 / 0, các chữ số có thể cách nhau bởi dấu cách, chấm, gạch, ngoặc.
+// Ứng viên: bắt đầu bằng +84 / 0084 / 84 / 0. Giữa hai chữ số cho phép tối đa 5 ký tự không phải chữ, không phải số
+// (cách, chấm, gạch các loại, ngoặc, /, _, phẩy, ký tự ẩn...). Riêng ":" không là dấu ngăn, để không che giờ "09:00:00+07:00".
 // Không được dính chữ số ở hai đầu (để không cắt giữa một số dài như giá tiền).
-const CANDIDATE = /(?<![\d])(?:\+\s*84|84|0)(?:[\s.\-()]{0,2}\d){8,10}(?!\d)/g;
+const SEP = "[^\\p{L}\\p{N}:]{0,5}";
+const CANDIDATE = new RegExp(`(?<!\\d)(?:\\+${SEP}84|0084|84|0)(?:${SEP}\\d){8,11}(?!\\d)`, "gu");
 
 /** Chuỗi chữ số đã chuẩn về dạng 0xxxxxxxxx nếu là SĐT VN hợp lệ, ngược lại null. */
 export function toLocalPhone(digitsRaw: string): string | null {
   let d = digitsRaw.replace(/\D/g, "");
-  if (d.startsWith("84") && (d.length === 11 || d.length === 12)) d = `0${d.slice(2)}`;
+  if (d.startsWith("0084")) d = d.slice(2);
+  if (d.startsWith("84")) d = d[2] === "0" ? d.slice(2) : `0${d.slice(2)}`; // +84 (0)90… và +84 90… đều về 090…
   // Di động: 10 số, đầu 03/05/07/08/09. Cố định: 11 số, đầu 02.
   if (/^0[35789]\d{8}$/.test(d)) return d;
   if (/^02\d{9}$/.test(d)) return d;

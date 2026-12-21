@@ -99,6 +99,28 @@ describe("phân quyền thật: vai lưu ở server", () => {
     expect(hasFullPhone(JSON.stringify(notMine(st)))).toBe(false);
   });
 
+  it("SĐT viết lắt léo ở title, description, address_hint vẫn bị che với guest, renter, owner khác", async () => {
+    const tricky = ["+84 (0)90 123 4567", "+84.0901234567", "0084901234567", "0901   234   567", "0901–234–567", "0901_234_567", "0901/234/567", "0901,234,567", "0901​234​567"];
+    const base = seedData().listings[1] as Record<string, unknown>; // L002, owner U02
+    const listings = tricky.map((p, i) => ({ ...base, id: `L8${i}0`, title: `Phòng rẻ ${i} gọi ${p}`, description: `Liên hệ ${p} nhé`, address_hint: `Hẻm ${i}, sđt ${p}`, area: "Bình Thạnh", price_vnd: 5_000_000 + i * 1000, lat: 10.7 + i * 0.01, lng: 106.6 + i * 0.01 }));
+    const r = await call("/api/admin/import", "POST", { mode: "append", data: { places: [], listings } });
+    expect(r.status).toBe(200);
+    const leaks = (json: unknown) => {
+      const s = JSON.stringify(json);
+      return hasFullPhone(s) || tricky.some((p) => s.includes(p)) || s.includes("901234567");
+    };
+    for (const role of [{ role: "guest" }, { role: "renter" }, { role: "owner", user_id: "U01" }]) {
+      expect((await call("/api/admin/role", "PUT", role)).status).toBe(200);
+      const l = (await call("/api/listings")).json as TListingView[];
+      expect(l.filter((x) => x.id.startsWith("L8")).length).toBe(tricky.length);
+      expect(leaks(l.filter((x) => x.contact.owner_id !== role.user_id))).toBe(false); // owner U01 được thấy số tin của mình
+      const c = await call("/api/chat", "POST", { session_id: sid, message: "tìm căn Bình Thạnh dưới 6 triệu" });
+      expect(last(c.json as TAppState).listings.length).toBeGreaterThan(0);
+      expect(leaks(c.json)).toBe(false);
+      expect(leaks((await call(`/api/state?session_id=${sid}`)).json)).toBe(false);
+    }
+  });
+
   it("guest gửi kèm role=owner trong query, header, body vẫn bị che", async () => {
     await call("/api/admin/role", "PUT", { role: "guest" });
     const h = { "x-role": "owner", "x-user-id": "U01", role: "owner", "user-id": "U01" };
