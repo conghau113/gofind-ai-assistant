@@ -1,0 +1,327 @@
+# GoFind AI Assistant — Kiến trúc (bản đầu)
+
+> Bản đầu, viết ở bước B1. Mọi con số token ở đây là **ước tính**, chưa đo. Bước B6 sẽ thay bằng số đo thật và thay phụ lục bằng kế hoạch do app sinh ra.
+
+## 0. Tổng quan
+
+Một container: Hono (Node 24) phục vụ API và bản build React. Dữ liệu nằm trong SQLite (volume `gofind-data`). Kiểu dữ liệu và API đều theo `shared/contract.ts`.
+
+Nguyên tắc chính: **model chỉ đọc câu nói của người dùng và trả về `Understanding`**. Chuẩn hoá tiền và ngày, cập nhật Search Brief, lập kế hoạch, tìm, xếp hạng, tính quãng đường, chọn câu hỏi, soạn câu trả lời, cổng xác nhận và che số đều do code làm. Mỗi lượt gọi model 0–1 lần, tối đa 3 lần kể cả retry.
+
+| Module (`server/src/`) | Việc |
+|---|---|
+| `clock.ts` | Giờ VN cho mọi nghiệp vụ; giám khảo đặt được. Riêng hạn token xác nhận dùng giờ thật. |
+| `data/repo.ts` | Cổng dữ liệu duy nhất: nạp tin, phát hiện tin trùng, đánh dấu giá cũ, tính quãng đường, **che SĐT theo vai**. Chỉ trả `ListingView`. |
+| `normalize/money.ts`, `normalize/date.ts` | Chuẩn hoá "10 củ", "1 tỏi 2", "thứ 7 tuần sau", "9h sáng"… |
+| `nlu/rules.ts` | Đọc câu bằng luật (0 token), dùng khi câu đủ rõ. |
+| `llm/gateway.ts` | Điểm duy nhất gọi model. Ghi CallLog cho mọi lần gọi (cả lỗi, retry, kiểm tra kết nối). Giữ API Key trong RAM. |
+| `brief/` | Chuyển trạng thái Search Brief (confirmed / inferred / missing / stale, xung đột). |
+| `planner/` | Dựng kế hoạch DAG từ `Understanding` + Brief bằng code, chạy từng nhiệm vụ con, đếm token theo ngân sách. |
+| `clarify/` | Phát hiện chỗ chưa rõ, chọn **một** câu hỏi, sinh lựa chọn bấm nhanh từ dữ liệu thật. |
+| `actions/confirm.ts` | **Cổng xác nhận**: tạo thẻ, cấp token gắn với bộ params, dùng một lần, ghi audit. |
+| `reply/` | Soạn câu trả lời tiếng Việt bằng template (không gọi model). |
+
+### Luồng một lượt chat
+
+```mermaid
+flowchart TD
+  U[Người dùng gửi tin / bấm nhanh] --> QR{Là quick reply?}
+  QR -- có --> UND[Understanding dựng từ payload<br/>0 token]
+  QR -- không --> R[nlu/rules.ts]
+  R -- đủ rõ --> UND
+  R -- chưa rõ --> G[llm/gateway.ts<br/>1 lần gọi, ghi CallLog]
+  G -- JSON hỏng --> G2[retry sửa JSON 1 lần]
+  G2 -- vẫn hỏng --> RF[fallback: kết quả rules + hỏi lại]
+  G --> UND
+  G2 --> UND
+  UND --> N[normalize: tiền, ngày, địa điểm<br/>code]
+  N --> B[brief: cập nhật trạng thái,<br/>phát hiện mâu thuẫn]
+  B --> P[planner: dựng DAG]
+  P --> X[Chạy việc an toàn: tìm, lọc, khử trùng,<br/>xếp hạng, quãng đường, lịch trống, soạn nháp]
+  X --> C[clarify: chọn tối đa 1 câu hỏi<br/>+ lựa chọn từ dữ liệu thật]
+  X --> CF[actions/confirm.ts: tạo thẻ xác nhận<br/>KHÔNG thực thi]
+  C --> RP[reply: template tiếng Việt<br/>nêu rõ giả định]
+  CF --> RP
+  RP --> S[(SQLite: chat, brief, plan, thẻ)]
+```
+
+### Cổng xác nhận
+
+```mermaid
+sequenceDiagram
+  participant UI
+  participant API as Hono API
+  participant CG as actions/confirm.ts
+  participant DB as SQLite
+  API->>CG: plan cần book_viewing(listing, slot)
+  CG->>DB: lưu Confirmation(params, token=T1, pending)
+  UI->>API: PATCH /confirmations/:id (sửa slot)
+  API->>CG: params mới
+  CG->>DB: token=T2, T1 chết
+  UI->>API: POST /confirmations/:id/confirm {token:T2}
+  CG->>DB: kiểm token, session, hạn (giờ thật), slot còn trống
+  CG->>DB: đánh dấu đã dùng + thực thi ĐÚNG params lưu trong DB + ghi audit (một transaction)
+  API-->>UI: confirmation executed + tin nhắn kết quả
+```
+
+Thực thi luôn lấy params **đã lưu trong DB** theo id thẻ, không lấy params từ request lúc xác nhận. Token sai, đã dùng, hết hạn, sai session hoặc slot vừa bị đặt đều trả 409.
+
+---
+
+## 1. Nhớ user
+
+### Các tầng bộ nhớ
+
+| Tầng | Chứa gì | Sống bao lâu | Lưu ở đâu | Ai ghi | Ai đọc |
+|---|---|---|---|---|---|
+| Lượt | `Understanding`, kết quả trung gian của kế hoạch | Một request | RAM | gateway / rules, planner | planner, clarify, reply |
+| Phiên | Tin chat, **danh sách tin vừa hiển thị** (theo thứ tự), kế hoạch, thẻ xác nhận | Tới khi bấm **Phiên mới** hoặc **Reset** | SQLite, khoá `session_id` | planner, confirm, reply | API trạng thái, resolver tham chiếu |
+| Người dùng | Search Brief, danh sách tin đã xem, mốc `last_checked_at` | Qua nhiều phiên; xoá khi Reset hoặc người dùng xoá | SQLite, khoá `user_id` | **chỉ** `brief/` (từ kết quả code đã chuẩn hoá, hoặc người dùng sửa) | planner, clarify, gateway (bản tóm tắt) |
+| Hệ thống | Tin đăng, places, lịch đã đặt, audit, CallLog | Tới khi xoá bằng nút riêng (Reset xoá lịch đã đặt và audit) | SQLite | import, confirm, gateway | repo, trang nhật ký |
+| Cấu hình model | base URL, model, API Key | Tới khi tiến trình dừng hoặc bấm xoá khoá | **Chỉ RAM** | trang Cài đặt | gateway |
+
+Model không ghi trực tiếp vào bộ nhớ nào. Nó chỉ trả `Understanding`; code quyết định ghi gì.
+
+### Search Brief
+
+Mỗi tiêu chí (`areas`, `budget_max`, `budget_min`, `bedrooms`, `size_min`, `pet`, `landmark`, `view_date`) có:
+
+```ts
+{ value, status: "confirmed" | "inferred" | "missing" | "stale",
+  source: "user_message" | "user_edit" | "quick_reply" | "inference" | "none",
+  source_ref,      // id tin nhắn sinh ra giá trị
+  updated_at, confirmed_at,
+  conflict: { value, source_ref, detected_at } | null }
+```
+
+Bảng chuyển trạng thái (code trong `brief/`):
+
+| Sự kiện | Kết quả |
+|---|---|
+| Người dùng nói rõ (`certainty: explicit`), tiêu chí đang missing / inferred / stale | `confirmed`, ghi `confirmed_at` |
+| Suy ra (`implied`, ví dụ "nhà cho 2 vợ chồng + 1 bé" → 2PN) | `inferred`; luôn được nêu thành giả định trong câu trả lời |
+| Người dùng sửa trên màn Brief, bấm nhanh, hoặc nhắc lại rõ ràng | `confirmed`, xoá `conflict` |
+| Nói rõ một giá trị **khác** giá trị đã confirmed, với `op: set` | Giữ giá trị cũ, ghi `conflict`, hỏi lại nêu **cả hai** giá trị |
+| Nói rõ ý muốn đổi (`op: change`, ví dụ "nâng lên 15 triệu") | Ghi giá trị mới, confirmed |
+| `op: remove` hoặc người dùng bấm xoá | `missing`, value = null |
+| `view_date` đã qua so với `clock.ts` | `stale`, hỏi lại khi cần đặt lịch |
+
+**Inferred không bao giờ tự thành confirmed.** Chỉ người dùng mới nâng được nó lên: sửa, bấm nhanh "Đúng rồi", hoặc nói lại rõ ràng.
+
+### Giải nghĩa câu ngắn
+
+- **"Có căn nào mới không?"** → goal `check_new`. Code lấy tin có `posted_at > last_checked_at` của user hoặc chưa nằm trong danh sách đã xem, lọc theo Brief hiện tại rồi cập nhật `last_checked_at`. Không hỏi lại tiêu chí vì Brief nằm ở tầng người dùng, sống qua phiên.
+- **"Căn thứ 2 đi"** → `listing_ref = "căn thứ 2"`. Resolver tra **danh sách tin vừa hiển thị** của phiên. Không có danh sách hoặc vượt số lượng thì đó là loại "tham chiếu không rõ": hỏi lại, kèm nút là các tin vừa hiển thị gần nhất.
+- "Căn đó", "căn rẻ nhất", "căn ở Phú Nhuận" được tra cùng danh sách ấy, theo vị trí, giá hoặc khu vực.
+
+### Dữ liệu cá nhân
+
+- SĐT đầy đủ không vào Brief, không vào bộ nhớ hội thoại gửi model, không vào CallLog hay audit. Chỉ `data/repo.ts` đọc số gốc và chỉ trả số đầy đủ cho owner của chính tin đó.
+- Số điện thoại trong **tin nhắn của người dùng** bị che trước khi gửi model.
+- **Model không nhận nội dung tin đăng nào.** Vì vậy số trong mô tả và chỉ dẫn chèn trong mô tả đều không tới được model.
+- API Key chỉ nằm trong RAM của backend (xem `DECISIONS.md`).
+- Người dùng xem, sửa và xoá từng tiêu chí trên màn **Search Brief** (`PATCH` / `DELETE /api/brief/:key`). Mỗi giá trị hiện kèm nguồn và thời điểm chốt. Nút Reset xoá toàn bộ.
+
+---
+
+## 2. Làm trước một bước
+
+### Phân tầng rủi ro
+
+| Tầng | Ví dụ | Cách chạy | Chặn ở đâu |
+|---|---|---|---|
+| R0 Đọc | tìm, lọc, khử trùng, so sánh, quãng đường, lịch trống | Tự làm | — |
+| R1 Nháp | soạn tin cho chủ nhà, đề xuất lịch | Tự làm, hiển thị là nháp | — |
+| R2 Cam kết với bên thứ ba | đặt lịch xem nhà, gửi tin cho chủ nhà | **Bắt buộc thẻ xác nhận** | `actions/confirm.ts`: route thực thi duy nhất là `POST /api/confirmations/:id/confirm` |
+| R3 Tài chính / pháp lý | đặt cọc, ký hợp đồng | Prototype không làm. Chỉ có thiết kế: luôn xác nhận hai bước và chuyển cho người thật | — |
+
+Planner không có công cụ nào thực thi R2. Công cụ `book_viewing` hay `send_message` trong kế hoạch chỉ **tạo thẻ**.
+
+### Bước chuẩn bị mặc định theo giai đoạn
+
+| Giai đoạn | Nhận biết | Tự làm sẵn | Hỏi (tối đa 1) |
+|---|---|---|---|
+| Khám phá | Brief còn thiếu, chưa có shortlist | Tìm với các tiêu chí đã có, nêu số kết quả, gắn nhãn giá cũ / trùng / cần hỏi về thú nuôi | Tiêu chí bắt buộc còn thiếu, nút lấy từ dữ liệu |
+| Shortlist | Đã có kết quả và người dùng xin chọn / so sánh | Xếp hạng top N, bảng so sánh, quãng đường tới mốc (ước tính) | Mốc chưa có trong `places` → nói rõ "chưa có dữ liệu" |
+| Liên hệ và xem nhà | goal `check_slots` / `book_viewing` / `draft_message` | Lịch trống khớp ngày, thẻ đặt lịch điền sẵn, nháp tin nhắn | Thiếu giờ → hỏi kèm các khung còn trống |
+| Thương lượng (thiết kế) | "giảm giá được không" | Giá trung vị các tin cùng khu vực và số PN, nháp tin thương lượng | Mức giá muốn đề nghị |
+| Đặt cọc (thiết kế) | "đặt cọc" | Checklist giấy tờ, cảnh báo rủi ro | Không tự làm gì; chuyển cho người thật |
+
+---
+
+## 3. Hỏi đúng chỗ chưa rõ
+
+### Phát hiện năm loại chưa rõ (code trong `clarify/`)
+
+| Loại | Phát hiện bằng |
+|---|---|
+| Thiếu tiêu chí bắt buộc | Mỗi goal khai báo tiêu chí cần có. `search` cần `areas` và `budget_max`; `book_viewing` cần listing và slot. Tiêu chí đang `missing` / `stale` là thiếu. |
+| Tham chiếu không rõ | Resolver không ra đúng một tin từ `listing_ref` |
+| Giá trị mơ hồ | Normalizer trả `ambiguous` kèm ứng viên ("cuối tuần" → T7 hoặc CN; "rẻ rẻ" → không có số) |
+| Ý định mơ hồ | `goals = ["unclear"]`, hoặc các goal mâu thuẫn nhau |
+| Mâu thuẫn | Brief có `conflict`, hoặc min > max |
+
+### Chọn câu hỏi nào trước
+
+Điểm ưu tiên = (số nhiệm vụ con bị chặn) × (trọng số rủi ro của nhiệm vụ bị chặn). Khi điểm bằng nhau thì theo thứ tự: mâu thuẫn > tham chiếu không rõ trước hành động R2 > thiếu tiêu chí bắt buộc > giá trị mơ hồ > ý định mơ hồ. Lý do: mâu thuẫn làm sai mọi bước sau, còn tham chiếu sai trước R2 dẫn tới cam kết nhầm căn. Những chỗ chưa rõ còn lại được làm tiếp với giả định nói rõ, để hỏi ở lượt sau.
+
+Lựa chọn bấm nhanh lấy từ dữ liệu thật:
+- khu vực: các `area` có tin active, xếp theo số tin khớp;
+- ngân sách: các mức giá phân vị của tin khớp các tiêu chí còn lại;
+- giờ xem: `viewing_slots` của tin, bỏ slot đã đặt, chỉ lấy slot sau giờ hiện tại;
+- tham chiếu: các tin vừa hiển thị;
+- mâu thuẫn: hai nút là giá trị cũ và giá trị mới.
+
+### Ma trận rủi ro × độ chắc
+
+| | Chắc (explicit, chuẩn hoá được) | Khá chắc (implied / một ứng viên trội) | Không chắc |
+|---|---|---|---|
+| R0–R1 | Làm luôn | Làm luôn, **nêu giả định**, sửa được bằng nút | Làm với giả định hẹp nhất hoặc bỏ tiêu chí đó, nêu rõ, hỏi 1 câu |
+| R2 | Tạo thẻ xác nhận đủ params | Tạo thẻ, giá trị giả định được tô nổi, sửa ngay trên thẻ | **Hỏi trước**, chưa tạo thẻ |
+| R3 | Không làm | Không làm | Không làm |
+
+### Chuẩn hoá tiền và ngày
+
+`Understanding.criteria[].raw` và `time_raw` chỉ là **chuỗi gốc**. `normalize/money.ts` đổi "10 củ" → 10 000 000, "1 tỏi 2" → 1 200 000 000, "12tr rưỡi" → 12 500 000, "dưới 12 triệu" → budget_max. `normalize/date.ts` đổi "thứ 7 này", "thứ 7 tuần sau", "mai", "9h sáng" thành ngày giờ cụ thể theo `clock.ts` (giờ VN). Model không tự tính. Có test tự động cho cả hai.
+
+---
+
+## 4. Kế hoạch cho nhiệm vụ nhiều bước
+
+Kế hoạch do **code** dựng (`planner/`) từ `Understanding.goals` và Brief, không tốn token. Mỗi goal tương ứng một mẫu nhiệm vụ con có sẵn trường. Planner nối các mẫu thành DAG theo dữ liệu vào và ra (`inputs` như `"brief.areas"`, `"S4.top"`). Một agent duy nhất có gọi model là `nlu` (bước hiểu câu); mọi nhiệm vụ con khác có `agent: "code"`.
+
+Không dùng nhiều agent: việc tìm nhà ở đây là lọc và tính toán trên dữ liệu có cấu trúc, code làm nhanh hơn, rẻ hơn và kiểm chứng được. Mỗi agent thêm vào là thêm token và thêm điểm hỏng.
+
+Mỗi nhiệm vụ con có đủ trường theo `Subtask` trong contract: `id, goal, agent, allowed_tools, inputs, output_schema, depends_on, done_when, budget, needs_confirmation, on_failure`, cùng trạng thái khi chạy là `status, tokens_used, error`. `done_when` là danh sách tên hàm kiểm trong code (ví dụ `min_count`, `all_match_brief`, `confirmation_created`), nên kiểm chứng được bằng code.
+
+### Cấp cả kế hoạch
+
+- **Ngân sách tổng**: tổng ngân sách các nhiệm vụ con. `budget_policy.warn_at = 0.8`. Khi tới 80%: các bước có thể chạy bằng code thì chuyển sang code (rules thay model), không retry model nữa. Khi vượt: dừng gọi model, hoàn thành phần còn lại bằng code, báo rõ trong câu trả lời và nhật ký.
+- **Song song và điểm đồng bộ**: sau bước xếp hạng, các nhánh quãng đường, lịch trống và nháp tin chạy song song (`parallel_groups`). Điểm đồng bộ là bước soạn câu trả lời, chờ mọi nhánh xong hoặc bị bỏ qua (`sync_points`).
+- **Rủi ro chính**: hiểu sai câu (đã giảm bằng Zod và retry sửa một lần); không có tin khớp; mốc không có trong `places`; slot bị đặt mất giữa chừng; dữ liệu bị nạp lại khi thẻ đang chờ.
+- **Kích hoạt replan** thay vì chạy tiếp: tìm ra 0 kết quả; người dùng sửa Brief giữa chừng; Brief phát sinh mâu thuẫn; dữ liệu tin bị nạp lại; slot trên thẻ không còn (409); tin trong kế hoạch không còn active. Replan tăng `Plan.version` và giữ các nhiệm vụ con đã xong mà input không đổi.
+
+Màn **Kế hoạch** hiển thị DAG, trạng thái từng nhiệm vụ con và token đã dùng so với ngân sách.
+
+---
+
+## 5. Chiến lược tiết kiệm token
+
+Các mức tiết kiệm dưới đây là **ước tính**, so với cách làm "gửi lịch sử chat + danh sách tin cho model và để model trả lời". Cách đó ước khoảng 4 000–8 000 token mỗi lượt.
+
+| # | Lớp cắt | Cách làm | Ước tính tiết kiệm |
+|---|---|---|---|
+| 1 | Luật trước model | `nlu/rules.ts` xử lý câu rõ ràng; quick reply mang payload có cấu trúc | 100% token ở các lượt đó (ước 40–60% số lượt) |
+| 2 | Brief thay lịch sử chat | Gửi model bản tóm tắt Brief khoảng 60–120 token, không gửi lịch sử | 1 000–3 000 token mỗi lượt, tăng dần theo độ dài hội thoại |
+| 3 | Model không thấy tin đăng | Tìm, xếp hạng, so sánh, quãng đường đều bằng code | Khoảng 150–250 token mỗi tin × số tin |
+| 4 | Không gọi model để trả lời | Câu trả lời và nháp tin nhắn soạn bằng template | Bớt hẳn một lần gọi, khoảng 600–1 500 token mỗi lượt |
+| 5 | Đầu ra ngắn có cấu trúc | `Understanding` JSON, prompt hệ thống gọn, `max_tokens` thấp | Đầu ra khoảng 60–150 token |
+| 6 | Prompt cố định đặt trước | Phần tĩnh ở đầu, phần động ở cuối để nhà cung cấp cache; ghi riêng `cached_input_tokens` | Tuỳ nhà cung cấp |
+| 7 | Cache trong phiên | Cùng câu đã chuẩn hoá thì dùng lại `Understanding` | 100% với câu lặp |
+| 8 | Dừng sớm, retry có trần | Chỉ retry khi JSON hỏng (1 lần, kèm lỗi ngắn) hoặc 429/5xx; không retry 4xx; trần 3 lần mỗi lượt | Tránh token lãng phí khi lỗi |
+
+Ước tính cho nhiệm vụ mẫu: 1 lần gọi, khoảng 700–1 000 token vào và 100–200 token ra (**ước tính**, sẽ đo ở B6).
+
+### Đánh đổi và ngưỡng bảo vệ chất lượng
+
+- **Luật có thể hiểu sai** câu lạ. Luật chỉ được nhận kết quả khi mọi phần của câu đều khớp một mẫu đã biết; còn một phần chưa giải thích được thì chuyển cho model.
+- **Template kém tự nhiên** hơn văn model viết. Bù lại bằng câu ngắn, đúng số liệu, luôn nêu giả định. Câu trả lời không bao giờ chứa số liệu code không tính ra.
+- **Model không thấy mô tả tin**, nên yêu cầu như "ban công" hay "gần sông" không lọc được bằng trường có cấu trúc. Model trả chúng trong `unsupported`, câu trả lời nói rõ là chưa lọc được và không lờ đi.
+- **Brief tóm tắt có thể thiếu ngữ cảnh** cho câu nối tiếp. Resolver tham chiếu dùng danh sách tin vừa hiển thị (code), không cần lịch sử chat.
+- Khi `Understanding` không qua Zod sau 1 lần sửa, hệ thống dùng kết quả của luật và hỏi lại một câu, không đoán.
+
+---
+
+## Phụ lục — Kế hoạch JSON cho nhiệm vụ mẫu (bản nháp viết tay)
+
+> Bản nháp để thống nhất cấu trúc. Ở bước B6 phụ lục này được thay bằng kế hoạch **do app sinh ra**. App không hard-code nhiệm vụ này: kế hoạch được dựng từ `Understanding` và Brief.
+
+Nhiệm vụ: *Tìm căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2 phòng ngủ, nuôi mèo được. Chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, rồi đặt lịch xem căn tốt nhất vào thứ 7 này và soạn sẵn tin nhắn cho chủ nhà.*
+
+```json
+{
+  "id": "plan_draft", "version": 1, "task_id": "T1",
+  "request": "Tìm căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2PN, nuôi mèo; chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, đặt lịch xem căn tốt nhất thứ 7 này, soạn tin cho chủ nhà",
+  "total_budget": { "input_tokens": 1200, "output_tokens": 300, "model_calls": 3, "timeout_ms": 20000 },
+  "budget_policy": { "warn_at": 0.8, "on_warn": "chuyển bước còn lại sang code, không retry model", "on_exceed": "dừng gọi model, hoàn thành bằng code, báo trong câu trả lời" },
+  "parallel_groups": [["S5", "S6", "S8"]],
+  "sync_points": ["S9"],
+  "risks": ["hiểu sai câu", "0 tin khớp", "mốc không có trong places", "slot bị đặt mất", "dữ liệu bị nạp lại khi thẻ đang chờ"],
+  "replan_triggers": ["S3 trả 0 tin", "brief đổi giữa chừng", "brief có conflict", "dữ liệu tin bị nạp lại", "slot không còn (409)"],
+  "subtasks": [
+    { "id": "S1", "goal": "Hiểu câu thành Understanding", "agent": "nlu",
+      "allowed_tools": ["rules.parse", "gateway.understand"], "inputs": ["message", "brief.summary"],
+      "output_schema": { "$ref": "Understanding" }, "depends_on": [],
+      "done_when": [{ "check": "zod_valid", "args": { "schema": "Understanding" } }],
+      "budget": { "input_tokens": 1000, "output_tokens": 250, "model_calls": 2, "timeout_ms": 12000 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 1, "fallback": "dùng kết quả rules.parse và hỏi lại 1 câu", "replan_when": [] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S2", "goal": "Chuẩn hoá tiêu chí và cập nhật Search Brief", "agent": "code",
+      "allowed_tools": ["normalize.money", "normalize.date", "places.resolve", "brief.apply"], "inputs": ["S1.criteria", "S1.time_raw"],
+      "output_schema": { "brief": "SearchBrief", "conflicts": "string[]", "view_date": "date|null" }, "depends_on": ["S1"],
+      "done_when": [{ "check": "brief_has", "args": { "keys": ["areas", "budget_max"] } }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "hỏi tiêu chí thiếu kèm nút từ dữ liệu", "replan_when": ["brief_conflict"] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S3", "goal": "Lọc tin active khớp khu vực, ngân sách, số PN, thú nuôi", "agent": "code",
+      "allowed_tools": ["repo.search"], "inputs": ["brief.areas", "brief.budget_max", "brief.bedrooms", "brief.pet"],
+      "output_schema": { "listings": "ListingView[]" }, "depends_on": ["S2"],
+      "done_when": [{ "check": "min_count", "args": { "path": "listings", "min": 1 } }, { "check": "all_match_brief", "args": {} }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 500 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "nới tiêu chí ít quan trọng nhất, nêu rõ", "replan_when": ["zero_results"] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S4", "goal": "Gộp tin trùng, đánh dấu giá cũ, xếp hạng lấy top 3", "agent": "code",
+      "allowed_tools": ["repo.dedupe", "rank.score"], "inputs": ["S3.listings", "S1.top_n"],
+      "output_schema": { "top": "ListingView[]", "reasons": "string[]" }, "depends_on": ["S3"],
+      "done_when": [{ "check": "max_count", "args": { "path": "top", "max": 3 } }, { "check": "no_duplicates", "args": {} }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 300 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "trả ít hơn 3 căn, nêu lý do", "replan_when": [] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S5", "goal": "Tính quãng đường ước tính từ mỗi căn top tới mốc quận 1", "agent": "code",
+      "allowed_tools": ["places.resolve", "geo.distance"], "inputs": ["S4.top", "brief.landmark"],
+      "output_schema": { "rows": "{ listing_id, km, estimated: true }[]" }, "depends_on": ["S4"],
+      "done_when": [{ "check": "each_has", "args": { "path": "rows", "field": "km" } }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "mốc không có trong places: nói rõ chưa có dữ liệu", "replan_when": [] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S6", "goal": "Lấy slot trống của căn tốt nhất trong ngày xem", "agent": "code",
+      "allowed_tools": ["repo.free_slots"], "inputs": ["S4.top[0]", "brief.view_date"],
+      "output_schema": { "slots": "iso[]" }, "depends_on": ["S4"],
+      "done_when": [{ "check": "min_count", "args": { "path": "slots", "min": 1 } }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "đề xuất slot gần nhất ngày khác hoặc căn thứ 2", "replan_when": ["no_slot_any_top"] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S7", "goal": "Tạo thẻ xác nhận đặt lịch xem căn tốt nhất (không thực thi)", "agent": "code",
+      "allowed_tools": ["confirm.create"], "inputs": ["S4.top[0]", "S6.slots"],
+      "output_schema": { "confirmation_id": "string" }, "depends_on": ["S6"],
+      "done_when": [{ "check": "confirmation_created", "args": { "action": "book_viewing" } }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
+      "needs_confirmation": true,
+      "on_failure": { "max_retries": 0, "fallback": "thiếu giờ: hỏi kèm các khung còn trống", "replan_when": ["slot_taken"] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S8", "goal": "Soạn nháp tin nhắn cho chủ căn tốt nhất", "agent": "code",
+      "allowed_tools": ["draft.message"], "inputs": ["S4.top[0]", "brief", "S6.slots"],
+      "output_schema": { "draft": "string" }, "depends_on": ["S4"],
+      "done_when": [{ "check": "non_empty", "args": { "path": "draft" } }, { "check": "no_full_phone", "args": { "path": "draft" } }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 100 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "nháp mẫu tối thiểu", "replan_when": [] },
+      "status": "pending", "tokens_used": 0, "error": null },
+    { "id": "S9", "goal": "Soạn câu trả lời: bảng so sánh, giả định, tối đa 1 câu hỏi", "agent": "code",
+      "allowed_tools": ["clarify.pick", "reply.render"], "inputs": ["S4.top", "S4.reasons", "S5.rows", "S7.confirmation_id", "S8.draft"],
+      "output_schema": { "message": "ChatMessage" }, "depends_on": ["S5", "S7", "S8"],
+      "done_when": [{ "check": "max_questions", "args": { "max": 1 } }, { "check": "zod_valid", "args": { "schema": "ChatMessage" } }],
+      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
+      "needs_confirmation": false,
+      "on_failure": { "max_retries": 0, "fallback": "trả danh sách tin kèm lỗi ngắn", "replan_when": [] },
+      "status": "pending", "tokens_used": 0, "error": null }
+  ],
+  "created_at": "2026-12-21T16:00:00+07:00"
+}
+```
