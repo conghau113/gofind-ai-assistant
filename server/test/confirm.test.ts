@@ -223,5 +223,6 @@ it("audit ghi mọi lần thử, kể cả bị từ chối, và không có SĐT
     "book_viewing.confirm:executed",
     "book_viewing.confirm:rejected:already_used",
   ]);
-  expect(hasFullPhone(JSON.stringify(a))).toBe(false);
+  // bỏ uuid trong id thẻ trước khi quét (uuid đôi khi trông giống SĐT)
+  expect(hasFullPhone(JSON.stringify(a).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ""))).toBe(false);
 });
