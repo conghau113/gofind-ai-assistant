@@ -189,6 +189,15 @@ describe("mâu thuẫn và tham chiếu khi đổi dữ kiện", () => {
     expect(last(s).question ?? "").not.toMatch(/Bạn đã chốt/);
   });
 
+  it("hỏi về một căn ('căn thứ 2 có nuôi chó được không') không đổi Brief, không sinh mâu thuẫn", async () => {
+    await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ nuôi mèo");
+    const s = await chat(sid, "căn thứ 2 có nuôi chó được không");
+    expect(s.brief.pet.value).toBe("cat");
+    expect(s.brief.pet.conflict).toBeNull();
+    expect(last(s).question ?? "").not.toMatch(/Bạn đã chốt/);
+    expect(last(s).listings).toHaveLength(1);
+  });
+
   it("'căn thứ 2 đi' ở phiên mới chưa có danh sách: tự tìm theo Brief đã lưu rồi lấy căn thứ 2", async () => {
     await chat(sid, "tìm căn Bình Thạnh tối đa 12 triệu 2 phòng ngủ");
     const sid2 = (await call("/api/admin/session", "POST")).json.session_id as string;

@@ -60,6 +60,7 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
   let usedModel = false;   // lượt này hiểu câu bằng model
   let mockMode = false;    // rules không hiểu, chưa cấu hình model
   let modelNote: string | null = null;
+  let agreeResume = false; // "ok" khi đang chờ trả lời: chỉ nhắc lại câu hỏi, không lặp cả danh sách
   const st = sessionState(sessionId);
   let brief = loadBrief(userId);
   const userText = maskPhones(body.message ?? body.quick_reply!.label).slice(0, 4000);
@@ -112,6 +113,7 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
     // Câu chỉ có lời đồng ý: không mang tiêu chí mới, không gọi model, không bao giờ là xác nhận.
     if (!agreeInChat && waiting) {
       pending = waiting; // hỏi lại câu đang chờ (vd khung giờ) kèm nút
+      agreeResume = true;
       understanding = waiting.understanding;
       modelNote = "Mình chưa đặt lịch hay gửi tin nào. Bạn trả lời câu hỏi bên dưới (bấm nút hoặc gõ) để mình làm tiếp.";
     } else {
@@ -134,6 +136,10 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
       if (rules.leftover.length && refused.length === 0) {
         modelNote = `Mình chưa hiểu hết câu (còn: ${rules.leftover.join(", ")}). Đang dùng phần luật đọc được.`;
       }
+    }
+    // Hỏi về một căn ("căn thứ 2 có nuôi chó được không") không phải nhu cầu mới: không đổi Brief, không sinh mâu thuẫn
+    if (understanding.listing_ref && understanding.question && understanding.goals.every((g) => g === "ask_listing")) {
+      understanding = { ...understanding, criteria: [] };
     }
     // Câu trả lời ngắn cho câu hỏi đang chờ: "9h", "căn thứ 2"
     const onlyTime = understanding.time_raw && understanding.goals.every((g) => g === "book_viewing") &&
@@ -180,6 +186,10 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
   msg.mode = usedModel || answerByModel ? "llm" : mockMode ? "mock" : "code";
   if (modelNote) msg.text = `${modelNote}
 ${msg.text}`;
+  if (agreeResume && msg.question) {
+    msg.text = modelNote!;
+    msg.listings = [];
+  }
 
   saveMessage(sessionId, msg);
   const shown = msg.listings.map((l: View) => l.id);

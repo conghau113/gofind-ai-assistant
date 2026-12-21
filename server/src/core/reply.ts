@@ -163,7 +163,7 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
       mode: "code",
       confirmation_ids: confirmationIds,
       created_at: toVnIso(),
-      text: maskPhones(text.join("\n") || (unclear.some((u) => u.kind === "ref") ? "Mình chưa có danh sách căn nào để chọn. Bạn tìm theo nhu cầu trước rồi chọn căn nhé." : "Mình chưa có gì để trả lời.")),
+      text: maskPhones(text.join("\n") || (q.question ? "" : unclear.some((u) => u.kind === "ref") ? "Mình chưa có danh sách căn nào để chọn. Bạn tìm theo nhu cầu trước rồi chọn căn nhé." : "Mình chưa có gì để trả lời.")),
       assumptions: [...new Set(assumptions)].map(maskPhones),
       question: q.question,
       // không có câu hỏi nào thì vẫn đưa nút gợi ý nới tiêu chí
