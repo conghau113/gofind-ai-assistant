@@ -38,6 +38,7 @@ export const CHECKS: Record<string, (out: Record<string, unknown>, args: Record<
     const q = getPath(o, "message.question");
     return q == null || (String(q).match(/\?/g)?.length ?? 0) <= Number(a.max);
   },
+  confirmation_created: (o, a) => ((getPath(o, String(a.path)) as unknown[] | undefined)?.length ?? 0) >= 1,
   confirmation_executed: () => false, // chỉ cổng xác nhận đánh dấu được
 };
 

@@ -81,8 +81,8 @@ const T: Record<Kind, Tpl> = {
   },
   prepare_booking: {
     goal: "Điền giờ vào nháp và lập thẻ xác nhận đặt lịch (chưa thực thi)", agent: "code", allowed_tools: ["draft.fill_time", "confirm.create"],
-    output_schema: { params: "ActionParams", confirmation_id: "string" },
-    done_when: [{ check: "has_value", args: { path: "params.slot" } }], needs_confirmation: false, timeout_ms: 100,
+    output_schema: { params: "ActionParams", confirmation_ids: "string[]" },
+    done_when: [{ check: "has_value", args: { path: "params.slot" } }, { check: "confirmation_created", args: { path: "confirmation_ids" } }], needs_confirmation: false, timeout_ms: 100,
     on_failure: { max_retries: 0, fallback: "slot vừa bị đặt: hỏi lại giờ kèm khung còn trống", replan_when: ["slot_taken"] },
   },
   book: {
@@ -164,6 +164,14 @@ export function buildPlan(ctx: PlanCtx): Built {
     best = add("pick_best", [out(src, "top"), ...(dist ? [out(dist)] : []), ...(slots ? [out(slots)] : [])], deps.length ? deps : [src]);
   }
   const draft = (g.has("draft_message") || g.has("send_message")) && best ? add("draft", [out(best), out(s2)], [best]) : null;
+  if (draft && g.has("send_message") && !g.has("book_viewing")) {
+    // gửi tin không kèm đặt lịch: bước nháp lập luôn thẻ gửi tin (chưa gửi)
+    const t = subtasks[subtasks.length - 1];
+    t.goal = "Soạn nháp tin cho chủ căn đã chọn và lập thẻ xác nhận gửi tin (chưa gửi)";
+    t.allowed_tools = [...t.allowed_tools, "confirm.create"];
+    t.output_schema = { ...t.output_schema, confirmation_ids: "string[]" };
+    t.done_when = [...t.done_when, { check: "confirmation_created", args: { path: "confirmation_ids" } }];
+  }
   if (g.has("book_viewing") && best) {
     const time = add("resolve_time", [out(s1), out(best), out(best, "slots")], [best]);
     const prep = add("prepare_booking", [out(best), ...(draft ? [out(draft)] : []), out(time)], [draft, time]);

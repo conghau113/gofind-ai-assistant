@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS sessions (session_id TEXT PRIMARY KEY, created_at TEX
 CREATE TABLE IF NOT EXISTS messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bookings (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, slot TEXT NOT NULL,
   user_id TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE (listing_id, slot));
+CREATE TABLE IF NOT EXISTS confirmations (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL,
+  action TEXT NOT NULL, params TEXT NOT NULL, token TEXT NOT NULL, token_hash TEXT NOT NULL, listing_version TEXT NOT NULL, status TEXT NOT NULL,
+  slot_options TEXT NOT NULL, listing_title TEXT NOT NULL, expires_at TEXT NOT NULL, plan_id TEXT, subtask_id TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sent_messages (id TEXT PRIMARY KEY, listing_id TEXT NOT NULL, user_id TEXT NOT NULL,
+  message TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, at TEXT NOT NULL, real_at TEXT NOT NULL,
+  actor TEXT NOT NULL, action TEXT NOT NULL, params TEXT NOT NULL, result TEXT NOT NULL);
 `);
 
 export function kvGet(k: string): string | null {

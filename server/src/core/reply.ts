@@ -41,6 +41,10 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
   const b = get("brief")?.out ?? {};
   assumptions.push(...((b.assumptions as string[]) ?? []));
   const notes = (b.notes as string[]) ?? [];
+  const prep = get("prepare_booking");
+  const params = prep?.out?.params as { slot: string; message: string | null } | undefined;
+  // Vừa chọn giờ (chạy tiếp kế hoạch) và đã lập thẻ: chỉ nói căn, giờ, nháp, thẻ; không lặp lại danh sách
+  const focused = ctx.resume && !!params;
 
   // Mâu thuẫn, giá trị mơ hồ
   for (const k of KEYS) if (brief[k].conflict) unclear.push({ kind: "conflict", key: k, old: brief[k].value, neu: brief[k].conflict!.value });
@@ -49,7 +53,7 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
   for (const a of (b.ambiguities as Ambiguity[]) ?? []) unclear.push({ kind: "ambiguous", amb: a });
 
   // Giá trị suy ra hoặc đã cũ: luôn nói rõ
-  for (const k of KEYS) {
+  if (!focused) for (const k of KEYS) {
     const c = brief[k];
     if (c.status === "inferred") assumptions.push(`Đang hiểu ${LABEL[k]} là ${showValue(k, c.value)} (suy ra), sửa được ở Search Brief.`);
     if (c.status === "stale" && !(k === "view_date")) assumptions.push(`${LABEL[k][0].toUpperCase()}${LABEL[k].slice(1)} ${showValue(k, c.value)} đã chốt từ lâu, vẫn dùng để tìm.`);
@@ -58,7 +62,7 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
   // Kết quả tìm
   const s = get("search");
   const r = get("rank");
-  if (s) {
+  if (s && !focused) {
     const res = s.out as SearchResult & { check_new: boolean; since: string | null };
     const prefix: Partial<Record<Key, string>> = { budget_max: "tối đa ", budget_min: "từ ", size_min: "từ ", pet: "nuôi " };
     const crit = KEYS.filter((k) => brief[k].status !== "missing" && !["landmark", "view_date"].includes(k))
@@ -101,35 +105,44 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
   const d = get("distance");
   if (d && d.task.status !== "done") {
     if (!notes.some((n) => n.includes("địa điểm")) && brief.landmark.status === "missing") unclear.push({ kind: "missing", key: "landmark" });
-  } else if (d) {
+  } else if (d && !focused) {
     text.push("Quãng đường là ước tính theo đường chim bay, không phải đường đi thực tế.");
   }
 
   // Chọn căn, lịch, nháp, thẻ
   const pb = get("pick_best");
-  if (pb?.out?.best) text.push(`Căn được chọn: ${(pb.out.best as View).id}. ${pb.out.reason}`);
+  const bestL = pb?.out?.best as View | undefined;
+  if (focused && bestL && params) text.push(`Căn ${bestL.id} · ${bestL.title}, giờ xem ${formatSlot(params.slot)}.`);
+  else if (bestL) text.push(`Căn được chọn: ${bestL.id}. ${pb!.out!.reason}`);
   else if (pb?.task.status === "failed") text.push(String(pb.out?.reason ?? "Chưa chọn được căn."));
   const t = get("resolve_time");
   if (t?.task.status === "waiting_input") {
     unclear.push({ kind: "time", listing: pb!.out!.best as View, options: (t.out?.options as string[]) ?? [], requested: (t.out?.requested as string | null) ?? null });
   }
   const dr = get("draft");
-  const prep = get("prepare_booking");
-  const params = prep?.out?.params as { slot: string; message: string | null } | undefined;
   if (params) {
-    text.push(`Đã chuẩn bị lịch xem ${formatSlot(params.slot)}. Lịch chỉ được đặt khi bạn bấm xác nhận trên thẻ.`);
+    text.push(focused ? "Lịch chỉ được đặt khi bạn bấm Xác nhận trên thẻ bên dưới." : `Đã chuẩn bị lịch xem ${formatSlot(params.slot)}. Lịch chỉ được đặt khi bạn bấm Xác nhận trên thẻ.`);
     if (params.message) text.push(`Nháp tin nhắn cho chủ nhà:\n"${params.message}"`);
   } else if (dr?.out?.draft) {
     text.push(`Nháp tin nhắn cho chủ nhà (điền giờ khi bạn chọn):\n"${dr.out.draft}"`);
   }
-  if (goals.includes("send_message") && dr?.out?.draft) text.push("Tin nhắn chỉ được gửi khi bạn bấm xác nhận trên thẻ.");
+  if (goals.includes("send_message") && dr?.out?.draft) text.push("Tin nhắn chỉ được gửi khi bạn bấm Xác nhận trên thẻ gửi tin.");
+  const cardError = (prep?.out?.card_error ?? dr?.out?.card_error) as string | null | undefined;
+  if (cardError) text.push(`Chưa lập được thẻ: ${cardError}`);
+  const confirmationIds = [...((prep?.out?.confirmation_ids as string[]) ?? []), ...((dr?.out?.confirmation_ids as string[]) ?? [])];
+
+  // Tài chính, pháp lý: không bao giờ tự làm
+  if (ctx.refused.length) {
+    text.push(`Mình không tự làm việc tài chính, pháp lý (${ctx.refused.join(", ")}). Việc này bạn làm trực tiếp với chủ nhà sau khi đã xem nhà và kiểm tra giấy tờ.`);
+  }
 
   // Chưa lọc được, chưa có dữ liệu
   if (ctx.understanding.unsupported.length) text.push(`Mình chưa lọc được theo: ${ctx.understanding.unsupported.join(", ")} (dữ liệu tin không có trường này).`);
   text.push(...notes);
-  if (goals.includes("smalltalk")) text.unshift("Chào bạn! Mình giúp bạn tìm nhà thuê, so sánh, xem lịch trống và soạn tin cho chủ nhà.");
+  if (ctx.agreeInChat) text.unshift("Mình chưa đặt lịch hay gửi tin nào. Trả lời trong chat không được tính là xác nhận: bạn bấm nút Xác nhận trên thẻ để thực hiện.");
+  else if (goals.includes("smalltalk")) text.unshift("Chào bạn! Mình giúp bạn tìm nhà thuê, so sánh, xem lịch trống và soạn tin cho chủ nhà.");
   if (goals.includes("update_brief") && !s) text.push("Đã cập nhật nhu cầu.");
-  if (goals.includes("unclear")) {
+  if (goals.includes("unclear") && !ctx.refused.length && !ctx.agreeInChat) {
     text.push("Mình chưa hiểu ý bạn.");
     unclear.push({ kind: "intent" });
   }
@@ -145,7 +158,7 @@ export function renderReply(ctx: TurnCtx, outputs: Outputs, plan: TPlan, kinds: 
       id: `m_${randomUUID()}`,
       role: "assistant",
       mode: "code",
-      confirmation_ids: [],
+      confirmation_ids: confirmationIds,
       created_at: toVnIso(),
       text: maskPhones(text.join("\n") || "Mình chưa có gì để trả lời."),
       assumptions: [...new Set(assumptions)].map(maskPhones),

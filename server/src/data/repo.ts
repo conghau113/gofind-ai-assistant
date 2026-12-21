@@ -1,5 +1,6 @@
 // Cổng dữ liệu DUY NHẤT đọc ListingRaw. Mọi thứ ra khỏi file này là ListingView đã che SĐT
 // theo vai lưu ở server (state.viewer()), không theo bất cứ gì client gửi.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { z } from "zod";
 import { ListingRaw, Place, type ImportBody, type TListingView } from "../../../shared/contract.ts";
@@ -64,6 +65,17 @@ export function activeAreas(): { area: string; count: number }[] {
 export function bookedKeys(): Set<string> {
   const rows = db.prepare("SELECT listing_id, slot FROM bookings").all() as { listing_id: string; slot: string }[];
   return new Set(rows.map((r) => `${r.listing_id}|${Date.parse(r.slot)}`));
+}
+
+/**
+ * Dữ liệu cổng xác nhận cần về một tin: phiên bản (hash dữ liệu gốc, đổi khi tin được nạp lại khác đi),
+ * còn active không, các slot gốc. Không trả SĐT hay trường nào khác.
+ */
+export function gateListing(id: string): { version: string; active: boolean; slots: string[] } | null {
+  const row = db.prepare("SELECT data FROM listings WHERE id = ?").get(id) as { data: string } | undefined;
+  if (!row) return null;
+  const l = JSON.parse(row.data) as Raw;
+  return { version: createHash("sha256").update(row.data).digest("hex").slice(0, 16), active: l.status === "active", slots: l.viewing_slots };
 }
 
 // ---------- Tin trùng ----------

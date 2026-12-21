@@ -13,10 +13,6 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 // Route trong shared/contract.ts CHƯA làm (trả 501). Route đã làm nằm ở api.ts.
 export const ROUTES: [Method, string][] = [
-  ["PATCH", "/api/confirmations/:id"],
-  ["POST", "/api/confirmations/:id/confirm"],
-  ["POST", "/api/confirmations/:id/cancel"],
-  ["GET", "/api/audit"],
   ["GET", "/api/logs"],
   ["DELETE", "/api/logs"],
   ["GET", "/api/settings/model"],

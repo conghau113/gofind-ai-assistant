@@ -1,7 +1,8 @@
 // Route đã làm ở B2. Vai và user_id chỉ lấy từ state ở server; mọi role/user_id client gửi kèm đều bị bỏ qua.
 import type { Context, Hono } from "hono";
 import { z } from "zod";
-import { BriefKey, BriefValues, ChatBody, ImportBody, Role, type TAppState } from "../../shared/contract.ts";
+import { ActionParams, BriefKey, BriefValues, ChatBody, ImportBody, Role, type TAppState } from "../../shared/contract.ts";
+import { auditLog, cancelConfirmation, confirmConfirmation, editConfirmation, GateError, listConfirmations } from "./actions/confirm.ts";
 import { isOverridden, setNow, setOffset, toVnIso } from "./clock.ts";
 import { editKey, loadBrief, removeKey, saveBrief } from "./core/brief.ts";
 import { messages, sessionState } from "./core/session.ts";
@@ -32,7 +33,7 @@ export function appState(sessionId: string): TAppState {
     session_id: sessionId, role: v.role, user_id: v.user_id, task_id: taskId(),
     now: toVnIso(), clock_overridden: isOverridden(), brief: loadBrief(v.user_id),
     messages: messages(sessionId), plan: sessionState(sessionId).plan,
-    confirmations: [], // B4
+    confirmations: listConfirmations(sessionId),
     settings: { base_url: null, model: null, key_masked: null, mode: "mock" }, // B5
   };
 }
@@ -41,7 +42,7 @@ export function appState(sessionId: string): TAppState {
  *  Giữ tin đã nạp (kho rỗng thì nạp seed), cấu hình model và nhật ký token. */
 export function resetAll(): string {
   db.transaction(() => {
-    for (const t of ["users", "sessions", "messages", "bookings"]) db.prepare(`DELETE FROM ${t}`).run();
+    for (const t of ["users", "sessions", "messages", "bookings", "confirmations", "sent_messages", "audit"]) db.prepare(`DELETE FROM ${t}`).run();
     for (const k of ["role", "user_id", "task_id", "clock_offset", "session_id"]) kvSet(k, null);
   })();
   setOffset(null);
@@ -89,6 +90,33 @@ export function registerApi(app: Hono): void {
   app.get("/api/listings", (c) => c.json(views()));
   app.get("/api/owners", (c) => c.json(owners()));
   app.get("/api/places", (c) => c.json(places()));
+
+  // Cổng xác nhận. Lỗi của cổng trả đúng mã (400/404/409) và thông báo tiếng Việt, không lặp lại dữ liệu gửi lên.
+  const gate = (c: Context, fn: () => unknown) => {
+    try {
+      return c.json(fn() as object);
+    } catch (e) {
+      if (e instanceof GateError) return err(c, e.status, e.code, e.message);
+      throw e;
+    }
+  };
+  app.patch("/api/confirmations/:id", async (c) => {
+    const body = await parse(c, z.object({ params: ActionParams, session_id: z.string() }));
+    if (body instanceof Response) return body;
+    return gate(c, () => editConfirmation(c.req.param("id"), body.session_id, body.params));
+  });
+  app.post("/api/confirmations/:id/confirm", async (c) => {
+    // chỉ đọc token và session_id; params client gửi kèm (nếu có) bị bỏ qua
+    const body = await parse(c, z.object({ token: z.string().max(200), session_id: z.string() }));
+    if (body instanceof Response) return body;
+    return gate(c, () => confirmConfirmation(c.req.param("id"), body.session_id, body.token));
+  });
+  app.post("/api/confirmations/:id/cancel", async (c) => {
+    const body = await parse(c, z.object({ session_id: z.string() }));
+    if (body instanceof Response) return body;
+    return gate(c, () => cancelConfirmation(c.req.param("id"), body.session_id));
+  });
+  app.get("/api/audit", (c) => c.json(auditLog()));
 
   app.post("/api/admin/import", async (c) => {
     const body = await parse(c, ImportBody);

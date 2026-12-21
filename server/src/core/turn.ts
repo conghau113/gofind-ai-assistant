@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { ChatBody, TChatMessage, TPlan, TUnderstanding } from "../../../shared/contract.ts";
 import { toVnIso } from "../clock.ts";
+import { audit, listConfirmations } from "../actions/confirm.ts";
+import { decide, financeLegalRequests } from "../actions/policy.ts";
 import { maskPhones } from "../normalize/phone.ts";
+import { fold } from "../normalize/text.ts";
 import { parseRules } from "../nlu/rules.ts";
 import { taskId, viewer } from "../state.ts";
 import { confirmKey, editKey, KEYS, loadBrief, removeKey, saveBrief, setLastChecked, type Key } from "./brief.ts";
@@ -19,6 +22,8 @@ type Body = z.infer<typeof ChatBody>;
 const U = (goals: TUnderstanding["goals"], extra: Partial<TUnderstanding> = {}): TUnderstanding =>
   ({ goals, top_n: null, criteria: [], listing_ref: null, time_raw: null, question: null, unsupported: [], ...extra });
 
+const AGREE = /^(ok|oke|okay|dong y|xac nhan|chot|dat di|gui di|yes|duoc|uh|u)\b/;
+
 const isKey = (k: unknown): k is Key => typeof k === "string" && (KEYS as readonly string[]).includes(k);
 
 export async function handleChat(sessionId: string, body: Body): Promise<void> {
@@ -31,6 +36,12 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
     listings: [], confirmation_ids: [], plan_id: null, mode: "code", created_at: toVnIso(),
   };
   saveMessage(sessionId, userMsg);
+
+  // Tài chính/pháp lý: hỏi cổng policy, luôn bị từ chối, ghi audit. Phần còn lại của câu vẫn làm bình thường.
+  const refused = body.message ? financeLegalRequests(userText).filter((r) => decide(r.action) === "refuse") : [];
+  for (const r of refused) audit(`${r.action}.request`, { request: r.label }, "refused");
+  // "ok", "đồng ý" gõ trong chat không bao giờ là xác nhận: chỉ nút trên thẻ
+  const agreeInChat = !!body.message && AGREE.test(fold(userText)) && listConfirmations(sessionId).some((c) => c.status === "pending");
 
   let understanding: TUnderstanding;
   let pending: Pending | null = null; // != null: chạy tiếp kế hoạch đang chờ
@@ -97,7 +108,7 @@ export async function handleChat(sessionId: string, body: Body): Promise<void> {
   });
 
   const ctx: TurnCtx = {
-    userId, messageId: userMsg.id, understanding, brief, apply, resume,
+    userId, sessionId, refused: refused.map((r) => r.label), agreeInChat, messageId: userMsg.id, understanding, brief, apply, resume,
     chosen: pending?.chosen ?? {},
     lastResults: st.lastResults,
     render: (outputs, p, k) => renderReply(ctx, outputs, p, k),

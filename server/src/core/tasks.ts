@@ -2,6 +2,7 @@
 // Nội dung tin đăng (mô tả...) chỉ là dữ liệu: không handler nào đọc nó như chỉ dẫn.
 import type { TPlan, TSearchBrief, TUnderstanding } from "../../../shared/contract.ts";
 import { formatSlot, vnDate } from "../clock.ts";
+import { createConfirmation, GateError } from "../actions/confirm.ts";
 import { viewById } from "../data/repo.ts";
 import { maskPhones } from "../normalize/phone.ts";
 import { fold, formatVnd } from "../normalize/text.ts";
@@ -15,6 +16,9 @@ import { freeSlots, PET_LABEL, pickBest, rank, search, type SearchResult, type V
 
 export type TurnCtx = {
   userId: string;
+  sessionId: string;
+  refused: string[];              // việc tài chính/pháp lý người dùng vừa yêu cầu: luôn từ chối
+  agreeInChat: boolean;           // "ok", "đồng ý" trong chat khi đang có thẻ chờ: KHÔNG phải xác nhận
   messageId: string;
   understanding: TUnderstanding;
   brief: TSearchBrief;
@@ -71,14 +75,25 @@ function draftFor(l: View, brief: TSearchBrief): string {
   return maskPhones(`Chào ${l.contact.name}, em thấy tin "${l.title}" (${l.area}, ${formatVnd(l.price_vnd)}/tháng). Em muốn hẹn xem nhà vào ${PLACEHOLDER}.${petLine} Em cảm ơn ạ.`);
 }
 
-export function fillTime(draft: string, slot: string): string {
-  return draft.replace(PLACEHOLDER, formatSlot(slot));
+/** Chưa có giờ thì thay chỗ trống bằng câu hỏi giờ, để tin gửi đi không còn "[giờ xem]". */
+export function fillTime(draft: string, slot: string | null): string {
+  return draft.replace(PLACEHOLDER, slot ? formatSlot(slot) : "thời gian anh/chị tiện");
 }
 
 export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Kind>): Record<string, Handler> {
   const o = (outputs: Outputs, k: Kind) => {
     const id = idOf(kinds, k);
     return id ? outputs[id] : undefined;
+  };
+  /** Lập một thẻ xác nhận gắn với nhiệm vụ con cam kết tương ứng trong kế hoạch. */
+  const makeCard = (action: "book_viewing" | "send_message", params: { listing_id: string; slot: string | null; message: string | null }, options: string[]) => {
+    try {
+      const c = createConfirmation({ sessionId: ctx.sessionId, action, params, slotOptions: options, planId: plan.id, subtaskId: idOf(kinds, action === "book_viewing" ? "book" : "send") });
+      return { ids: [c.id], error: null as string | null };
+    } catch (e) {
+      if (e instanceof GateError) return { ids: [] as string[], error: e.message };
+      throw e;
+    }
   };
   const listSrc = (outputs: Outputs): View[] => ((o(outputs, "rank") ?? o(outputs, "resolve_ref"))?.top as View[] | undefined) ?? [];
 
@@ -171,7 +186,12 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
     draft: (outputs) => {
       const best = o(outputs, "pick_best")?.best as View | undefined;
       if (!best) return { status: "skipped", error: "chưa chọn được căn" };
-      return { status: "done", output: { draft: draftFor(best, ctx.brief), listing_id: best.id } };
+      const draft = draftFor(best, ctx.brief);
+      // "gửi tin" mà không đặt lịch: lập thẻ gửi tin ngay (chưa gửi). Có đặt lịch thì đợi có giờ, thẻ lập ở prepare_booking.
+      const wantSend = ctx.understanding.goals.includes("send_message") && !ctx.understanding.goals.includes("book_viewing");
+      if (!wantSend) return { status: "done", output: { draft, listing_id: best.id } };
+      const card = makeCard("send_message", { listing_id: best.id, slot: null, message: fillTime(draft, null) }, []);
+      return { status: "done", output: { draft, listing_id: best.id, confirmation_ids: card.ids, card_error: card.error } };
     },
 
     resolve_time: (outputs) => {
@@ -191,8 +211,15 @@ export function makeHandlers(ctx: TurnCtx, plan: TPlan, kinds: Record<string, Ki
       const slot = o(outputs, "resolve_time")?.slot as string | undefined;
       if (!best || !slot) return { status: "skipped", error: "thiếu căn hoặc giờ" };
       const draft = o(outputs, "draft")?.draft as string | undefined;
-      // B4: confirm.create lập thẻ xác nhận từ params này. Ở đây chỉ chuẩn bị params, KHÔNG thực thi.
-      return { status: "done", output: { params: { listing_id: best.id, slot, message: draft ? fillTime(draft, slot) : null } } };
+      const message = draft ? fillTime(draft, slot) : null;
+      const options = (o(outputs, "resolve_time")?.options as string[] | undefined) ?? [];
+      // Lập thẻ qua cổng xác nhận, KHÔNG thực thi. Đặt lịch và gửi tin là hai thẻ riêng.
+      const book = makeCard("book_viewing", { listing_id: best.id, slot, message: null }, options);
+      const send = ctx.understanding.goals.includes("send_message") && message
+        ? makeCard("send_message", { listing_id: best.id, slot, message }, options) : { ids: [], error: null };
+      const output = { params: { listing_id: best.id, slot, message }, confirmation_ids: [...book.ids, ...send.ids], card_error: book.error ?? send.error };
+      if (book.error) return { status: "failed", error: book.error, output, replan: "slot_taken" };
+      return { status: "done", output };
     },
 
     book: () => ({ status: "waiting_input" }), // không bao giờ được gọi: executor chặn needs_confirmation
