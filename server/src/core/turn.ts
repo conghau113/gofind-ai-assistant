@@ -1,0 +1,126 @@
+// Một lượt chat: hiểu câu -> dựng kế hoạch -> chạy -> trả lời. B2: hiểu câu bằng rules (0 token).
+import { randomUUID } from "node:crypto";
+import type { z } from "zod";
+import type { ChatBody, TChatMessage, TPlan, TUnderstanding } from "../../../shared/contract.ts";
+import { toVnIso } from "../clock.ts";
+import { maskPhones } from "../normalize/phone.ts";
+import { parseRules } from "../nlu/rules.ts";
+import { taskId, viewer } from "../state.ts";
+import { confirmKey, editKey, KEYS, loadBrief, removeKey, saveBrief, setLastChecked, type Key } from "./brief.ts";
+import { execute } from "./executor.ts";
+import { buildPlan } from "./planner.ts";
+import { renderReply } from "./reply.ts";
+import { saveLastResults, saveMessage, savePlan, sessionState, type Pending } from "./session.ts";
+import { makeHandlers, type TurnCtx } from "./tasks.ts";
+import type { View } from "./search.ts";
+
+type Body = z.infer<typeof ChatBody>;
+
+const U = (goals: TUnderstanding["goals"], extra: Partial<TUnderstanding> = {}): TUnderstanding =>
+  ({ goals, top_n: null, criteria: [], listing_ref: null, time_raw: null, question: null, unsupported: [], ...extra });
+
+const isKey = (k: unknown): k is Key => typeof k === "string" && (KEYS as readonly string[]).includes(k);
+
+export async function handleChat(sessionId: string, body: Body): Promise<void> {
+  const { user_id: userId } = viewer();
+  const st = sessionState(sessionId);
+  let brief = loadBrief(userId);
+  const userText = maskPhones(body.message ?? body.quick_reply!.label).slice(0, 4000);
+  const userMsg: TChatMessage = {
+    id: `m_${randomUUID()}`, role: "user", text: userText, assumptions: [], question: null, quick_replies: [],
+    listings: [], confirmation_ids: [], plan_id: null, mode: "code", created_at: toVnIso(),
+  };
+  saveMessage(sessionId, userMsg);
+
+  let understanding: TUnderstanding;
+  let pending: Pending | null = null; // != null: chạy tiếp kế hoạch đang chờ
+  let apply: TUnderstanding["criteria"] = []; // tiêu chí của lượt này cần áp vào Brief
+  const waiting = st.pending;
+
+  if (body.quick_reply) {
+    const { action, payload } = body.quick_reply;
+    if ((action === "set_brief" || action === "resolve_conflict") && isKey(payload.key)) {
+      brief = editKey(brief, payload.key, payload.value, "quick_reply", userMsg.id);
+      saveBrief(userId, brief);
+      pending = waiting;
+      understanding = waiting?.understanding ?? U(["search"]);
+    } else if (action === "remove_brief" && isKey(payload.key)) {
+      brief = removeKey(brief, payload.key);
+      saveBrief(userId, brief);
+      pending = waiting;
+      understanding = waiting?.understanding ?? U(["search"]);
+    } else if (action === "confirm_inferred" && isKey(payload.key)) {
+      brief = confirmKey(brief, payload.key, userMsg.id);
+      saveBrief(userId, brief);
+      understanding = U(["search"]);
+    } else if (action === "pick_slot" && typeof payload.slot === "string" && typeof payload.listing_id === "string") {
+      if (waiting) pending = { ...waiting, chosen: { ...waiting.chosen, slot: payload.slot, listing_id: waiting.chosen.listing_id } };
+      understanding = waiting?.understanding ?? U(["book_viewing"], { listing_ref: payload.listing_id });
+      if (!waiting) pending = { understanding, request: userText, plan_id: "", version: 0, chosen: { slot: payload.slot, listing_id: payload.listing_id } };
+    } else if (action === "pick_listing" && typeof payload.listing_id === "string") {
+      if (waiting) pending = { ...waiting, chosen: { ...waiting.chosen, listing_id: payload.listing_id } };
+      understanding = waiting?.understanding ?? U(["ask_listing"], { listing_ref: payload.listing_id });
+    } else if (action === "intent" && typeof payload.goal === "string") {
+      understanding = U([payload.goal as TUnderstanding["goals"][number]]);
+    } else {
+      understanding = U(["unclear"]);
+    }
+  } else {
+    understanding = parseRules(userText).understanding;
+    // Câu trả lời ngắn cho câu hỏi đang chờ: "9h", "căn thứ 2"
+    const onlyTime = understanding.time_raw && understanding.goals.every((g) => g === "book_viewing") &&
+      understanding.criteria.every((c) => c.key === "view_date") && !understanding.listing_ref;
+    const onlyRef = understanding.listing_ref && understanding.goals.every((g) => g === "ask_listing") && !understanding.question;
+    if (waiting && onlyTime) {
+      // chạy tiếp kế hoạch gốc; chỉ áp tiêu chí mới của câu này (ngày xem nếu có), giờ lấy từ câu này
+      apply = understanding.criteria;
+      pending = waiting;
+      understanding = { ...waiting.understanding, time_raw: understanding.time_raw };
+    } else if (waiting && onlyRef) {
+      apply = [];
+      pending = { ...waiting, chosen: { ...waiting.chosen, listing_id: understanding.listing_ref! } };
+      understanding = waiting.understanding;
+    } else {
+      apply = understanding.criteria;
+    }
+  }
+
+  const resume = pending !== null && pending.plan_id !== "";
+  const hasRef = !!(understanding.listing_ref || pending?.chosen.listing_id);
+  const { plan, kinds } = buildPlan({
+    understanding,
+    request: resume ? pending!.request : userText,
+    taskId: taskId(),
+    planId: resume ? pending!.plan_id : undefined,
+    version: resume ? pending!.version + 1 : 1,
+    hasRef,
+  });
+
+  const ctx: TurnCtx = {
+    userId, messageId: userMsg.id, understanding, brief, apply, resume,
+    chosen: pending?.chosen ?? {},
+    lastResults: st.lastResults,
+    render: (outputs, p, k) => renderReply(ctx, outputs, p, k),
+  };
+  const result = await execute(plan, makeHandlers(ctx, plan, kinds));
+  const out = result.outputs[result.plan.subtasks.find((t) => kinds[t.id] === "reply")!.id];
+  const msg = (out?.message as TChatMessage | undefined) ?? fallbackMessage(result.plan);
+
+  saveMessage(sessionId, msg);
+  const shown = msg.listings.map((l: View) => l.id);
+  if (shown.length && !kindsHas(kinds, "resolve_ref")) saveLastResults(sessionId, shown);
+  if (Object.values(kinds).includes("search")) setLastChecked(userId, toVnIso());
+  const stillWaiting = result.plan.subtasks.some((t) => t.status === "waiting_input");
+  savePlan(sessionId, result.plan, stillWaiting ? {
+    understanding, request: plan.request, plan_id: result.plan.id, version: result.plan.version, chosen: ctx.chosen,
+  } : null);
+}
+
+const kindsHas = (kinds: Record<string, string>, k: string) => Object.values(kinds).includes(k);
+
+function fallbackMessage(plan: TPlan): TChatMessage {
+  return {
+    id: `m_${randomUUID()}`, role: "assistant", text: "Có lỗi khi soạn câu trả lời. Bạn thử lại giúp mình.", assumptions: [], question: null,
+    quick_replies: [], listings: [], confirmation_ids: [], plan_id: plan.id, mode: "code", created_at: toVnIso(),
+  };
+}

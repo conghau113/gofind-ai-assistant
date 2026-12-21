@@ -46,7 +46,7 @@ function quickRepliesFor(u: Unclear, brief: TSearchBrief): { question: string; r
   switch (u.kind) {
     case "conflict":
       return {
-        question: `Bạn đã chốt ${KEY_LABEL[u.key]} ${showValue(u.key, u.old)}, giờ lại nói ${showValue(u.key, u.neu)}. Dùng mức nào?`,
+        question: `Bạn đã chốt ${KEY_LABEL[u.key]} ${showValue(u.key, u.old)}, giờ lại nói ${showValue(u.key, u.neu)}. Bạn muốn dùng cái nào?`,
         replies: [u.old, u.neu].map((v) => ({ label: showValue(u.key, v), action: "resolve_conflict", payload: { key: u.key, value: v } })),
       };
     case "min_gt_max":

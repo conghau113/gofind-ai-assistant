@@ -2,23 +2,20 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Hono, type Context } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { registerApi } from "./api.ts";
+import { ensureSeed } from "./data/repo.ts";
+import { loadClock } from "./state.ts";
 
 // Bản build của web: mặc định ../../web/dist tính từ file này.
 const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL("../../web/dist", import.meta.url));
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-// Mọi route trong shared/contract.ts. Route chưa làm trả 501.
+// Route trong shared/contract.ts CHƯA làm (trả 501). Route đã làm nằm ở api.ts.
 export const ROUTES: [Method, string][] = [
-  ["GET", "/api/state"],
-  ["POST", "/api/chat"],
-  ["PATCH", "/api/brief/:key"],
-  ["DELETE", "/api/brief/:key"],
   ["PATCH", "/api/confirmations/:id"],
   ["POST", "/api/confirmations/:id/confirm"],
   ["POST", "/api/confirmations/:id/cancel"],
-  ["GET", "/api/listings"],
-  ["GET", "/api/owners"],
   ["GET", "/api/audit"],
   ["GET", "/api/logs"],
   ["DELETE", "/api/logs"],
@@ -26,12 +23,6 @@ export const ROUTES: [Method, string][] = [
   ["PUT", "/api/settings/model"],
   ["DELETE", "/api/settings/model"],
   ["POST", "/api/settings/model/test"],
-  ["POST", "/api/admin/import"],
-  ["POST", "/api/admin/session"],
-  ["POST", "/api/admin/reset"],
-  ["PUT", "/api/admin/role"],
-  ["PUT", "/api/admin/clock"],
-  ["PUT", "/api/admin/task"],
 ];
 
 export function apiError(c: Context, status: 400 | 403 | 404 | 409 | 500 | 501, code: string, message: string) {
@@ -41,7 +32,11 @@ export function apiError(c: Context, status: 400 | 403 | 404 | 409 | 500 | 501, 
 export function createApp() {
   const app = new Hono();
 
+  loadClock();
+  ensureSeed();
+
   app.get("/api/health", (c) => c.json({ ok: true }));
+  registerApi(app);
 
   for (const [method, path] of ROUTES) {
     app.on(method, path, (c) => apiError(c, 501, "not_implemented", "Chức năng này chưa làm."));

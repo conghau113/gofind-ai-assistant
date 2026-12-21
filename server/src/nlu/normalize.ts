@@ -11,7 +11,7 @@ export type Ambiguity = { key: Key; raw: string; candidates: unknown[]; reason: 
 
 export type Normalized = {
   updates: BriefUpdate[];
-  assumptions: string[];
+  assumptions: { key: Key; text: string }[];
   notes: string[];          // nói rõ cho người dùng (địa điểm chưa có dữ liệu...)
   ambiguities: Ambiguity[]; // giá trị mơ hồ: có ứng viên để hỏi
   time: string | null;      // HH:mm nếu câu có giờ
@@ -51,7 +51,7 @@ export function normalizeCriteria(u: TUnderstanding, messageId: string | null, s
         }
         const implied = m.approx || c.certainty === "implied";
         push(c.key, v, { ...c, certainty: implied ? "implied" : "explicit" });
-        if (implied && c.key === "budget_max") out.assumptions.push(`Ngân sách bạn nói là ước chừng, tạm hiểu là tối đa khoảng ${formatVnd(v)}.`);
+        if (implied && c.key === "budget_max") out.assumptions.push({ key: c.key, text: `Ngân sách bạn nói là ước chừng, tạm hiểu là tối đa khoảng ${formatVnd(v)}.` });
         break;
       }
       case "bedrooms": {

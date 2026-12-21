@@ -41,7 +41,7 @@ describe("rules", () => {
   it("tầm 10 triệu là inferred kèm giả định", () => {
     const { n } = values("tìm căn Phú Nhuận tầm 10 triệu");
     expect(n.updates.find((x) => x.key === "budget_max")).toMatchObject({ value: 10_000_000, certainty: "implied" });
-    expect(n.assumptions[0]).toContain("tối đa khoảng 10 triệu");
+    expect(n.assumptions[0].text).toContain("tối đa khoảng 10 triệu");
   });
 
   it("câu ngắn", () => {

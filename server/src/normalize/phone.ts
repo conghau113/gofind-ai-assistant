@@ -21,6 +21,7 @@ export function maskDigits(local: string): string {
 
 /** Che mọi SĐT trong văn bản. NFKC trước để bắt cả chữ số full-width. */
 export function maskPhones(text: string): string {
+  if (!hasFullPhone(text)) return text; // giữ nguyên văn bản (vd "m²") khi không có số cần che
   return text.normalize("NFKC").replace(CANDIDATE, (m) => {
     const hit = findPhone(m);
     return hit ? maskDigits(hit.local) + m.slice(hit.end) : m;
