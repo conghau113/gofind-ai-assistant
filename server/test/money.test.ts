@@ -48,6 +48,12 @@ describe("parseMoney", () => {
     expect(parseMoney("tầm chục củ")).toEqual({ min: null, max: 10_000_000, approx: true, kind: "plain" });
     expect(parseMoney("khoảng mười triệu")).toMatchObject({ max: 10_000_000, approx: true });
   });
+  it("'chục', 'chục rưỡi' không đơn vị là 10 / 15 triệu", () => {
+    expect(parseMoney("tầm chục rưỡi")).toMatchObject({ max: 15_000_000, approx: true });
+    expect(parseMoney("dưới chục rưỡi")).toMatchObject({ max: 15_000_000, kind: "max" });
+    expect(parseMoney("chục")).toMatchObject({ max: 10_000_000 });
+    expect(parseMoney("chục rưỡi củ")).toMatchObject({ max: 15_000_000 });
+  });
   it("không có số thì null", () => {
     expect(parseMoney("rẻ rẻ thôi")).toBeNull();
     expect(parseMoney("12")).toBeNull();

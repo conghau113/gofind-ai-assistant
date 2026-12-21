@@ -5,8 +5,9 @@ import { Understanding, type TSearchBrief, type TUnderstanding } from "../../../
 import { placeById } from "../data/repo.ts";
 import { callModel, type CallResult, type Meter } from "./gateway.ts";
 
-export const UNDERSTAND_SYSTEM = `Bạn chuyển MỘT câu tiếng Việt của người thuê nhà thành JSON. Chỉ trả một object JSON, không giải thích.
+export const UNDERSTAND_SYSTEM = `Bạn chuyển MỘT câu tiếng Việt của người thuê nhà thành JSON. Chỉ trả một object JSON trên MỘT dòng (không xuống dòng, không thụt lề), không giải thích.
 Khung: {"goals":[...],"top_n":null,"criteria":[{"key":"...","raw":"...","op":"set","certainty":"explicit"}],"listing_ref":null,"time_raw":null,"question":null,"unsupported":[]}
+Bỏ hẳn trường nào null hoặc mảng rỗng. Trong criteria, bỏ "op" nếu là set và bỏ "certainty" nếu là explicit.
 goals (một hoặc nhiều): search=tìm/lọc nhà, check_new=hỏi có căn mới, compare=so sánh, distance=quãng đường tới một địa điểm, check_slots=hỏi lịch trống, book_viewing=đặt lịch xem nhà, draft_message=soạn tin cho chủ, send_message=gửi tin cho chủ, ask_listing=hỏi về một căn cụ thể, update_brief=chỉ đổi tiêu chí, smalltalk=chào hỏi, unclear=không hiểu.
 criteria.key: areas=khu vực/quận, budget_max=giá tối đa, budget_min=giá tối thiểu, bedrooms=số phòng ngủ, size_min=diện tích tối thiểu, pet=thú nuôi, landmark=địa điểm mốc, view_date=ngày xem.
 raw: chép NGUYÊN VĂN cụm chữ trong câu (vd "10 củ", "dưới 12tr", "thứ 7 này", "gần chợ Bến Thành"); không đổi số, không tự tính ngày. op: set, change (đổi giá trị cũ) hoặc remove (bỏ tiêu chí). certainty: explicit hoặc implied (ước chừng: "tầm", "khoảng").
@@ -33,7 +34,12 @@ const DEFAULTS = { top_n: null, criteria: [], listing_ref: null, time_raw: null,
 
 export function validateUnderstanding(obj: unknown): { ok: true; value: TUnderstanding } | { ok: false; hint: string } {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return { ok: false, hint: "không phải object JSON" };
-  const r = Understanding.safeParse({ ...DEFAULTS, ...(obj as Record<string, unknown>) });
+  const o = obj as Record<string, unknown>;
+  // model được bỏ op/certainty mặc định để đầu ra ngắn: code điền lại
+  const criteria = Array.isArray(o.criteria)
+    ? o.criteria.map((c) => (c && typeof c === "object" ? { op: "set", certainty: "explicit", ...(c as object) } : c))
+    : o.criteria;
+  const r = Understanding.safeParse({ ...DEFAULTS, ...o, ...(criteria === undefined ? {} : { criteria }) });
   if (!r.success) return { ok: false, hint: r.error.issues.slice(0, 2).map((i) => `${i.path.join(".") || "gốc"}: ${i.code}`).join("; ") };
   const u = r.data;
   // cắt chuỗi dài: model chỉ được trả cụm ngắn

@@ -108,10 +108,12 @@ export function parseMoney(raw: string): Money | null {
 
   const m = s.match(new RegExp(AMOUNT));
   const w = m ? null : s.match(new RegExp(WORD_AMOUNT));
-  if (!m && !w) return null;
-  const v = m ? amountFrom(m[1], m[2], m[3], m[4], null) : amountFromWord(w![1], w![2], w![3]);
+  // "chục", "chục rưỡi" không kèm đơn vị: cách nói giá thuê quen thuộc = 10 / 15 triệu
+  const bare = m || w ? null : s.match(/\bchuc(\s*ruoi)?\b/);
+  if (!m && !w && !bare) return null;
+  const v = m ? amountFrom(m[1], m[2], m[3], m[4], null) : w ? amountFromWord(w[1], w[2], w[3]) : bare![1] ? 15_000_000 : 10_000_000;
   if (v === null) return null;
-  const hit = (m ?? w)!;
+  const hit = (m ?? w ?? bare)!;
   const before = s.slice(0, hit.index);
   const after = s.slice((hit.index ?? 0) + hit[0].length);
   if (/\b(toi da|duoi|khong qua|max|it hon|nho hon|khong vuot qua)\b|<=?\s*$/.test(before) || /^\s*(do lai|tro xuong|tro lai|toi da)\b/.test(after)) {

@@ -89,7 +89,8 @@ export function applyUpdates(input: TSearchBrief, updates: BriefUpdate[]): Apply
     }
     const confirmed = c.status === "confirmed";
     if (u.certainty === "implied") {
-      if (confirmed) {
+      // "tầm 15 triệu" đứng một mình không ghi đè giá trị đã chốt; nhưng "đổi sang tầm 15 triệu" (op=change) thì đổi, để là suy ra
+      if (confirmed && u.op !== "change") {
         if (!same(c.value, u.value)) res.kept.push(u.key);
         continue;
       }
