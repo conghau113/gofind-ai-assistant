@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BriefPanel } from "@/components/app/BriefPanel";
 import { Chat } from "@/components/app/Chat";
+import { ModelSettings } from "@/components/app/ModelSettings";
 import { TopBar } from "@/components/app/TopBar";
 import { api, type Place, type QR } from "@/lib/api";
 import type { Key } from "@/lib/format";
@@ -128,8 +129,8 @@ export default function App() {
             <TabsContent value="logs" className="text-sm text-muted-foreground">
               Nhật ký gọi model và audit: làm ở B6.
             </TabsContent>
-            <TabsContent value="settings" className="text-sm text-muted-foreground">
-              Chế độ hiện tại: <b>{state.settings.mode}</b>. Ô nhập base URL, model, API key: làm ở B5/B6.
+            <TabsContent value="settings">
+              <ModelSettings settings={state.settings} busy={busy} run={run} />
             </TabsContent>
           </Tabs>
         </aside>

@@ -56,4 +56,7 @@ export const api = {
   setRole: (role: string, user_id?: string) => call<TAppState>("PUT", "/api/admin/role", { role, user_id }),
   setClock: (now: string | null) => call<{ now: string }>("PUT", "/api/admin/clock", { now }),
   setTask: (task_id: string) => call<{ task_id: string }>("PUT", "/api/admin/task", { task_id }),
+  saveModel: (body: { base_url: string; model: string; api_key?: string }) => call<TAppState["settings"]>("PUT", "/api/settings/model", body),
+  clearModelKey: () => call<TAppState["settings"]>("DELETE", "/api/settings/model"),
+  testModel: () => call<{ ok: boolean; message: string; latency_ms: number }>("POST", "/api/settings/model/test"),
 };
