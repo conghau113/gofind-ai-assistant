@@ -40,7 +40,7 @@ describe("repo: che SĐT theo vai lưu ở server", () => {
     expect(viewById("L003")!.price_stale).toBe(true);
     expect(viewById("L001")!.price_stale).toBe(false);
     setNow("2026-12-10T10:00:00+07:00");
-    importData({ mode: "append", data: { places: [], listings: [{ ...seedData().listings[0], id: "X30", price_updated_at: "2026-11-10" }] } });
+    importData({ mode: "append", data: { places: [], listings: [{ ...(seedData().listings[0] as object), id: "X30", price_updated_at: "2026-11-10" }] } });
     expect(viewById("X30")!.price_stale).toBe(false);
     setNow("2026-12-11T10:00:00+07:00");
     expect(viewById("X30")!.price_stale).toBe(true);
@@ -87,9 +87,9 @@ describe("repo: nạp dữ liệu", () => {
   });
 
   it("append giữ tin cũ, replace xoá hết", () => {
-    importData({ mode: "append", data: { places: [], listings: [{ ...seedData().listings[0], id: "NEW1" }] } });
+    importData({ mode: "append", data: { places: [], listings: [{ ...(seedData().listings[0] as object), id: "NEW1" }] } });
     expect(views().length).toBe(25);
-    importData({ mode: "replace", data: { places: [], listings: [{ ...seedData().listings[0], id: "NEW2" }] } });
+    importData({ mode: "replace", data: { places: [], listings: [{ ...(seedData().listings[0] as object), id: "NEW2" }] } });
     expect(views().map((l) => l.id)).toEqual(["NEW2"]);
   });
 });
