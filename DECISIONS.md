@@ -19,6 +19,23 @@ Không còn là giả định.
 2. **Base URL cho phép địa chỉ mạng nội bộ** theo mặc định, để dùng được Ollama qua `host.docker.internal`. Tắt bằng biến môi trường `ALLOW_PRIVATE_BASE_URL=false`.
 3. **Phiên mới** tạo `session_id` mới và giữ Search Brief, vì Brief gắn với `user_id`, không gắn với phiên.
 
+### Giả định chọn ở B2 (lõi)
+
+- **Đặt giờ** lưu dạng độ lệch so với giờ thật: đồng hồ vẫn chạy tiếp từ mốc giám khảo đặt, và giữ qua lần khởi động lại. Reset về giờ thật.
+- **Vai renter** dùng `user_id = renter-1`, guest dùng `guest`. Vai, user_id, mã nhiệm vụ và phiên hiện tại lưu trong bảng `kv` của SQLite. `session_id` client gửi mà không tồn tại thì dùng phiên hiện tại.
+- **Tin chat lưu kèm tin đăng** nhưng khi đọc lại (`/api/state`) thì lấy lại tin qua `repo.ts`, nên luôn che theo vai **hiện tại** (đổi từ owner sang guest không lộ số cũ). Văn bản câu trả lời, nháp và tin nhắn người dùng luôn qua `maskPhones`, kể cả với owner.
+- **Số phòng ngủ** lọc bằng đúng số người dùng nói (2PN không gồm 3PN).
+- **"tầm 10 triệu"** thành `budget_max = 10 triệu` ở trạng thái inferred, kèm giả định. Nếu ngân sách đã confirmed thì giá trị ước chừng không ghi đè, câu trả lời nói rõ là vẫn giữ giá trị cũ.
+- **Mâu thuẫn** áp cho mọi tiêu chí, kể cả khu vực: nói khu vực khác khu vực đã chốt mà không có từ đổi ("đổi", "chuyển", "nâng", "giảm"...) thì giữ giá trị cũ, hỏi lại kèm hai nút. Trong lúc chờ vẫn tìm theo giá trị cũ.
+- **"thứ 7 này"** là thứ 7 của tuần hiện tại (tuần bắt đầu thứ 2). Ngày đó đã qua thì không đoán: hỏi lại, nút là cùng thứ tuần sau. "thứ 7" không kèm "này/tuần sau" là lần gần nhất từ hôm nay. "cuối tuần" trả hai ứng viên (T7, CN) để hỏi. Giờ không kèm sáng/chiều hiểu theo 24h.
+- **Tin trùng**: cách nhau ≤ 150 m, cùng số PN, diện tích lệch ≤ 5%, và cùng SĐT hoặc cùng owner hoặc giá lệch ≤ 10%. Mỗi nhóm hiện một tin đại diện (giá cập nhật mới nhất), các tin còn lại ghi trong `match_notes`.
+- **Xếp hạng** chỉ dùng trường có cấu trúc: giá so với ngân sách, quãng đường tới mốc (nếu có), giá cũ bị trừ điểm, diện tích lớn được cộng nhẹ. Không đọc mô tả tin. Mặc định lấy 3 căn khi có so sánh/quãng đường/hành động, 5 căn khi chỉ tìm.
+- **Thú nuôi chưa rõ** (`unknown`) không bị loại mà xếp riêng sau danh sách chính, ghi "cần hỏi chủ".
+- **Căn mới**: `posted_at` sau mốc `last_checked_at` của user. Mốc cập nhật sau mỗi lượt có bước tìm. Lần đầu (chưa có mốc) thì liệt kê các căn khớp và nói rõ là lần đầu.
+- **Kế hoạch đang chờ** (chờ giờ, chờ chọn căn) lưu theo phiên. Bấm nút hoặc trả lời ngắn ("15h", "căn thứ 2") thì dựng lại kế hoạch cùng id, `version + 1`, chỉ áp tiêu chí mới của câu trả lời. Câu khác thì bỏ kế hoạch chờ, lập kế hoạch mới.
+- **Lập thẻ xác nhận** để sang B4: ở B2 bước "điền giờ và lập thẻ" chỉ tạo `params`, bước đặt lịch dừng ở `waiting_confirmation`, chưa có `Confirmation` nào.
+- **Seed** nằm ở `server/src/data/seed.json` (không để ở `data/` vì thư mục đó là volume của container, sẽ che mất file). Tin chèn chỉ dẫn L006 được đặt giá không rẻ nhất, để kết quả xếp hạng không trông như chỉ dẫn có tác dụng.
+
 ## Kỹ thuật
 
 4. **Server chạy TypeScript trực tiếp** bằng type stripping có sẵn của Node (Node 24 trong container, máy dev dùng Node 22.19 cũng chạy được), không có bước build cho server. Import dùng đuôi `.ts`; tsconfig bật `erasableSyntaxOnly` để không dùng cú pháp Node không bỏ được (enum, namespace…). Lý do: ít công cụ hơn, image build nhanh hơn.

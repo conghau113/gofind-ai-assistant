@@ -3,22 +3,36 @@
 ## Đã xong
 - **B1 — Nền** (21/12, khoảng 16:05)
   - npm workspaces `server` + `web`. Server: Hono + @hono/node-server, chạy TS trực tiếp (`node src/index.ts`). Web: Vite 8 + React 19 + Tailwind 4 + shadcn (button, card, input, textarea, tabs, dialog, badge, table, select) + lucide-react.
-  - Đủ 22 route trong contract (`server/src/app.ts`, mảng `ROUTES`): `/api/health` trả 200, còn lại trả 501 theo `ApiError`. Hono phục vụ `web/dist`, có SPA fallback.
   - `Dockerfile` (hai stage, node:24-slim) + `docker-compose.yml` (volume `gofind-data` → `/app/data`, `extra_hosts`, healthcheck).
-  - `ARCHITECTURE.md` bản đầu (5 mục, 2 sơ đồ Mermaid, phụ lục kế hoạch JSON viết tay), `DECISIONS.md` bản đầu.
-  - Đã kiểm: `npm test` 24/24 xanh; typecheck server và web sạch; `docker compose up --build` → http://localhost:3000 trả 200, `/api/health` trả 200, container healthy.
+  - `ARCHITECTURE.md`, `DECISIONS.md` bản đầu.
+- **B2 — Lõi** (21/12, khoảng 16:40)
+  - Tài liệu: ARCHITECTURE.md sửa phụ lục kế hoạch (quãng đường và lịch trống cho cả top 3 chạy song song rồi mới chọn căn tốt nhất; thiếu giờ thì `waiting_input`, chưa tạo thẻ; bước đặt lịch `needs_confirmation`; stale không tính là thiếu), thêm mục "Luật kiểm kế hoạch". DECISIONS.md ghi 4 ý BTC đã xác nhận và các giả định chọn ở B2.
+  - `server/src/clock.ts`: giờ VN, đặt được (lưu dạng độ lệch), `formatSlot`.
+  - `server/src/normalize/`: `money.ts` (củ, tr5, tỏi, 12.000.000, khoảng, tầm), `date.ts` (thứ 7 này, t7 tuần sau, mai, mốt, cuối tuần → 2 ứng viên, 9 rưỡi, 26/12; có/không dấu; không hiểu → null), `phone.ts` (NFKC, cách/chấm/gạch/+84/dính chữ; không che nhầm giá), `text.ts`.
+  - `server/src/db.ts` (SQLite), `state.ts` (vai, user_id, mã nhiệm vụ, phiên, giờ — chỉ ở server).
+  - `server/src/data/repo.ts`: nơi DUY NHẤT đọc `ListingRaw`, trả `ListingView` che theo vai lưu ở server; giá cũ (> 30 ngày), tin trùng, quãng đường haversine, bỏ slot đã qua/đã đặt; import kiểm từng tin bằng Zod, tin lỗi vào `skipped`. `seed.json`: 24 tin, 4 places, có trùng (L001/L004, L009/L021), giá cũ, SĐT trong mô tả, 4 tin chèn chỉ dẫn (L006, L013, L018, L023).
+  - `server/src/core/`: `brief.ts` (inferred/confirmed/stale/conflict, theo user), `search.ts` (lọc, gộp trùng, pet unknown xếp riêng, 0 kết quả → tiêu chí loại hết + gợi ý bỏ một tiêu chí, xếp hạng, lịch trống, chọn căn kế khi căn đầu không có lịch), `clarify.ts` (5 loại chưa rõ, 1 câu hỏi, nút từ dữ liệu thật), `planner.ts` (ghép DAG từ goals + validator: không vòng, input `Sx.*` phải là tổ tiên, không ai phụ thuộc hành động cam kết), `executor.ts` (topo, song song, `done_when` là hàm code, retry, fallback, replan), `tasks.ts` (handler từng bước), `reply.ts` (template tiếng Việt), `turn.ts` (một lượt chat, chạy tiếp kế hoạch đang chờ), `session.ts`.
+  - `server/src/nlu/`: `rules.ts` (câu → `Understanding`, 0 token; không rõ → `unclear`, trả `complete` để B5 quyết định gọi model), `normalize.ts` (chuỗi gốc → giá trị Brief).
+  - Route thật (`server/src/api.ts`): `GET /api/state`, `POST /api/chat`, `PATCH/DELETE /api/brief/:key`, `GET /api/listings`, `GET /api/owners`, `POST /api/admin/import|session|reset`, `PUT /api/admin/role|clock|task`.
+  - Đã kiểm: `npm test` 139/139 xanh (10 file); `npm run typecheck` sạch; chạy server thật (`node src/index.ts`) và `POST /api/chat` với 3 yêu cầu khác nhau đều trả tin thật, `mode: code`, SĐT đã che. Nhiệm vụ mẫu: chọn L001 (L017 không có lịch T7 26/12), hỏi giờ kèm 2 khung; bấm giờ → plan v2, bước đặt lịch `waiting_confirmation`.
 
 ## Đang dở
 - Chưa có.
 
-## Lỗi còn lại
-- Chưa có.
+## Lỗi còn lại / chưa làm (đúng phạm vi bước sau)
+- Chưa tạo `Confirmation` thật: bước "điền giờ và lập thẻ" mới trả `params`; `done_when` của nó chưa có `confirmation_created`; `AppState.confirmations` luôn `[]`. → B4.
+- Chưa có cấu hình model: `AppState.settings` cố định `mode: "mock"`; test Reset chưa kiểm "khoá còn" (đã để TODO trong `server/test/api.test.ts`). → B5.
+- `time_raw` và `raw` do rules sinh ra ở dạng đã bỏ dấu ("thu 7 nay"); hiển thị cho người dùng thì dùng giá trị đã chuẩn hoá, không dùng raw.
+- Chưa chạy lại `docker compose up --build` sau B2 (B2 không đổi Dockerfile; seed nằm trong `server/src` nên `COPY . .` đã gồm).
 
 ## Ghi chú cho người làm tiếp
-- Thêm route mới: xoá dòng tương ứng khỏi `ROUTES` trong `server/src/app.ts` rồi đăng ký handler thật. Test 501 trong `server/test/app.test.ts` chạy theo `ROUTES`.
-- Import trong server phải có đuôi `.ts`. Không dùng enum hay namespace (Node type stripping).
-- Contract import từ `../../shared/contract.ts`.
-- Thư mục SQLite: biến `DATA_DIR` (container: `/app/data`).
+- Thêm route mới: xoá dòng tương ứng khỏi `ROUTES` trong `server/src/app.ts` (route còn 501), đăng ký handler trong `server/src/api.ts`.
+- Vai/user_id: chỉ đọc `viewer()` trong `state.ts`. Không nhận vai từ request. Tin đăng chỉ lấy qua `repo.ts` (`views`, `viewById`).
+- Thêm loại nhiệm vụ con: thêm mẫu vào `T` trong `planner.ts`, nối trong `buildPlan`, viết handler trong `tasks.ts`, phần hiển thị trong `reply.ts`. Validator chạy mỗi lần dựng kế hoạch, sai là ném lỗi.
+- Bước cam kết (`book`, `send`) có `needs_confirmation: true`; executor không bao giờ gọi handler của chúng. B4 cắm `confirm.create` vào handler `prepare_booking` và chạy thật ở route `/api/confirmations/:id/confirm`.
+- B5: gọi model trong handler `understand` khi `parseRules(...).complete === false`; tokens ghi vào `tokens_used` của S1.
+- Import trong server phải có đuôi `.ts`. Không dùng enum hay namespace (Node type stripping). Contract import từ `../../shared/contract.ts`.
+- Test dùng SQLite trong RAM (`VITEST`); chạy thật dùng `DATA_DIR` (container: `/app/data`) hoặc `DB_PATH`.
 
 ## Lệnh
 - Dev: `npm run dev:server` (cổng 3000) và `npm run dev:web` (Vite, proxy `/api`).
@@ -26,4 +40,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-`docs/steps/B2-loi.md`
+`docs/steps/B3-ui-chat.md`
