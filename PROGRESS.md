@@ -101,7 +101,7 @@
   - Đã kiểm: `npm test` 226/226, `npm run typecheck` sạch. Container 3000 rebuild. Chạy thật: nạp 1 tin `Quận Cầu Giấy` → `"tìm căn Cầu Giấy dưới 8 triệu"` ra CG1, `mode: code`; tên đủ cũng ra CG1. Seed: `"Quận 3 tối đa 15 triệu"` vẫn L010/L009; `"Quận Bình Thạnh"` → Bình Thạnh; `"tìm căn 3 dưới 15 triệu"` hỏi khu vực; nhiệm vụ mẫu vẫn hỏi giờ L001. Đã nạp lại seed 24 tin. Khoá model mất khi restart container.
 
 - **Soát lần cuối với Gemini thật** (21/12, 21:20–22:00, Claude)
-  - Bỏ  khỏi compose (code không đọc), sửa giả định 2 trong DECISIONS.
+  - Bỏ `ALLOW_PRIVATE_BASE_URL` khỏi compose (code không đọc), sửa giả định 2 trong DECISIONS.
   - Nút "Kiểm tra kết nối" bấm được ngay khi điền đủ ô, chưa cần Lưu (có thay đổi thì lưu rồi kiểm).
   - Lời đồng ý ("ok", "đồng ý nhé", "xác nhận") không gọi model, không bao giờ là xác nhận; đang chờ thì chỉ nhắc câu hỏi kèm nút.
   - Giữ tiêu chí luật đã hiểu khi model sót; thêm từ đệm (tầm, nào, nhất, phép) để bớt gọi model.
@@ -109,13 +109,7 @@
   - "Căn thứ N" khi phiên chưa có danh sách: tự tìm theo Brief. Không còn câu trả lời rỗng "Mình chưa có gì để trả lời."
   - Câu chỉ hỏi về một căn không đổi Brief. Hiểu "chục rưỡi". "Đổi sang tầm X" thì đổi (suy ra). Câu giả định khi không hiểu giá trị nói đúng giá trị đang dùng. Nhãn mock chỉ khi chưa có model.
   - Model trả JSON một dòng, bỏ trường rỗng: đầu ra 296 → 107 token cho cùng câu (đo thật, ghi ở ARCHITECTURE mục 5).
-  - Đã kiểm: Unknown command: "test"
-
-
-Did you mean this?
-  npm test # Test a package
-To see a list of supported npm commands, run:
-  npm help 233/233, typecheck sạch, chạy lại bộ 13 câu với .
+  - Đã kiểm: `npm test` 233/233, typecheck sạch, chạy lại bộ 13 câu với `gemini-3.5-flash-lite`.
 
 ## Đang dở
 - Chưa có.
