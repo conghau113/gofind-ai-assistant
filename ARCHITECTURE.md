@@ -1,6 +1,6 @@
 # GoFind AI Assistant — Kiến trúc (bản đầu)
 
-> Bản đầu viết ở bước B1, sửa phần kế hoạch ở B2. Mọi con số token ở đây là **ước tính**, chưa đo. Bước B6 sẽ thay bằng số đo thật và thay phụ lục bằng kế hoạch do app sinh ra.
+> Bản đầu viết ở B1, sửa kế hoạch ở B2, cập nhật ở B6. Bảng tiết kiệm token ở mục 5 vẫn là **ước tính** theo từng lớp; số đo thật của nhiệm vụ mẫu ghi ngay dưới bảng. Phụ lục là kế hoạch do app sinh ra.
 
 ## 0. Tổng quan
 
@@ -231,7 +231,7 @@ Các mức tiết kiệm dưới đây là **ước tính**, so với cách làm
 | 7 | Cache trong phiên | Cùng câu đã chuẩn hoá thì dùng lại `Understanding` (**chưa làm**) | 100% với câu lặp |
 | 8 | Dừng sớm, retry có trần | Chỉ gọi lại khi JSON sai khung (1 lần, kèm lỗi ngắn), 429/503 (tối đa 2 lần, có backoff), hoặc 400 vì một tham số (bỏ tham số đó và nhớ); lỗi khác không gọi lại; trần 3 lần mỗi lượt; tới 80% ngân sách subtask thì không gọi lại | Tránh token lãng phí khi lỗi |
 
-Ước tính cho nhiệm vụ mẫu: 1 lần gọi, khoảng 700–1 000 token vào và 100–200 token ra (**ước tính**, sẽ đo ở B6).
+Số đo thật cho nhiệm vụ mẫu (`docs/sample-log.json`, tải từ app): luật hiểu trọn câu, nên **0 lần gọi model, 0 token** cho cả 2 lượt (tìm và chọn giờ); cấu hình model rồi cũng vậy, vì model chỉ được gọi khi luật không hiểu câu. Câu luật không hiểu thì tốn 1 lần gọi; số token của lần gọi đó với model thật **chưa đo** (máy phát triển không có model, chưa có khoá). Với provider giả trả `usage` 600 vào / 60 ra, nhật ký ghi đúng 600 / 128 cached / 60 và nguồn `provider`.
 
 ### Đánh đổi và ngưỡng bảo vệ chất lượng
 
@@ -243,13 +243,13 @@ Các mức tiết kiệm dưới đây là **ước tính**, so với cách làm
 
 ---
 
-## Phụ lục — Kế hoạch JSON cho nhiệm vụ mẫu (bản viết tay, đã sửa ở B2)
+## Phụ lục — Kế hoạch JSON cho nhiệm vụ mẫu (do app sinh ra)
 
-> Bản viết tay để thống nhất cấu trúc. Ở bước B6 phụ lục này được thay bằng kế hoạch **do app sinh ra**. App không hard-code nhiệm vụ này: planner ghép các mẫu nhiệm vụ con theo `Understanding.goals` (ở đây: `search`, `compare`, `distance`, `book_viewing`, `draft_message`, `top_n = 3`).
+> Kế hoạch dưới đây **do app sinh ra**, lấy từ `GET /api/state` sau khi chạy nhiệm vụ mẫu trên giao diện (giờ VN đặt 21/12/2026 10:00, mã nhiệm vụ T1, dữ liệu `seed.json`, chưa cấu hình model). App không hard-code nhiệm vụ này: planner ghép các mẫu nhiệm vụ con theo `Understanding.goals` (ở đây: `search`, `compare`, `distance`, `book_viewing`, `draft_message`, `top_n = 3`).
 >
-> Bản nháp B1 sai phụ thuộc: căn tốt nhất bị chốt trước khi có quãng đường và lịch trống, và bước nháp đọc `S6.slots` mà không phụ thuộc S6. Bản này sửa cả hai.
+> Diễn biến: lượt 1 tạo `version: 1`, S1–S8 `done`, S9 `waiting_input` (hỏi giờ kèm hai khung T7 26/12 09:00 và 15:00 của L001; L017 xếp trên nhưng không còn lịch ngày đó). Lượt 2 người dùng bấm "T7 26/12 09:00" → `version: 2`, S10 lập thẻ, S11 `waiting_confirmation`. Bấm "Xác nhận" trên thẻ → cổng xác nhận đặt lịch và đổi S11 sang `done`. Bản dưới là trạng thái sau bước đó. Nhật ký token của lần chạy này: `docs/sample-log.json`.
 
-Nhiệm vụ: *Tìm căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2 phòng ngủ, nuôi mèo được. Chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, rồi đặt lịch xem căn tốt nhất vào thứ 7 này và soạn sẵn tin nhắn cho chủ nhà.*
+Nhiệm vụ: *Tìm cho mình căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2 phòng ngủ, nuôi mèo được. Chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, rồi đặt lịch xem căn tốt nhất vào thứ 7 này và soạn sẵn tin nhắn cho chủ nhà.*
 
 DAG:
 
@@ -268,118 +268,635 @@ flowchart LR
   S4 & S5 & S6 & S7 & S8 & S9 & S10 --> S12[S12 soạn câu trả lời]
 ```
 
-Với câu mẫu, "thứ 7 này" cho `view_date` nhưng không có giờ, nên sau lượt đầu: S1–S8 `done`, S9 `waiting_input` (hỏi giờ kèm các khung trống của căn được chọn), S10 và S11 `pending`, S12 `done`. Người dùng bấm một khung giờ thì kế hoạch lên `version: 2`: S9 `done`, S10 điền giờ vào nháp và lập thẻ, S11 `waiting_confirmation`.
-
 ```json
 {
-  "id": "plan_sample", "version": 1, "task_id": "T1",
+  "id": "plan_e1f051c9",
+  "version": 2,
+  "task_id": "T1",
   "request": "Tìm cho mình căn thuê ở Bình Thạnh hoặc Phú Nhuận, tối đa 12 triệu, 2 phòng ngủ, nuôi mèo được. Chọn 3 căn tốt nhất, so sánh quãng đường tới quận 1, rồi đặt lịch xem căn tốt nhất vào thứ 7 này và soạn sẵn tin nhắn cho chủ nhà.",
-  "total_budget": { "input_tokens": 1000, "output_tokens": 250, "model_calls": 2, "timeout_ms": 15100 },
-  "budget_policy": { "warn_at": 0.8, "on_warn": "không retry model nữa; bước nào làm được bằng code thì chuyển sang code", "on_exceed": "dừng gọi model, hoàn thành phần còn lại bằng code, nói rõ phần chưa làm trong câu trả lời và nhật ký" },
-  "parallel_groups": [["S5", "S6"], ["S8", "S9"]],
-  "sync_points": ["S7", "S10", "S12"],
-  "risks": ["hiểu sai câu", "0 tin khớp", "mốc không có trong places", "căn tốt nhất không có lịch ngày xem", "thiếu giờ xem", "slot bị đặt mất trước khi xác nhận", "dữ liệu bị nạp lại khi thẻ đang chờ", "mô tả tin chứa chỉ dẫn lạ"],
-  "replan_triggers": ["S3 trả 0 tin", "brief đổi hoặc có conflict giữa chừng", "người dùng trả lời câu hỏi đang chờ (S9)", "dữ liệu tin bị nạp lại", "slot trên thẻ không còn (409)", "tin trong kế hoạch không còn active"],
-  "subtasks": [
-    { "id": "S1", "goal": "Hiểu câu người dùng thành Understanding", "agent": "nlu",
-      "allowed_tools": ["rules.parse", "gateway.understand"], "inputs": ["message", "brief.summary"],
-      "output_schema": { "understanding": "Understanding" }, "depends_on": [],
-      "done_when": [{ "check": "zod_valid", "args": { "path": "understanding", "schema": "Understanding" } }],
-      "budget": { "input_tokens": 1000, "output_tokens": 250, "model_calls": 2, "timeout_ms": 12000 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 1, "fallback": "dùng kết quả rules.parse; vẫn không rõ thì goals=[unclear] và hỏi 1 câu", "replan_when": [] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S2", "goal": "Chuẩn hoá tiền, ngày, khu vực, mốc rồi cập nhật Search Brief", "agent": "code",
-      "allowed_tools": ["normalize.money", "normalize.date", "places.resolve", "brief.apply"], "inputs": ["S1.understanding", "brief"],
-      "output_schema": { "brief": "SearchBrief", "assumptions": "string[]", "ambiguities": "Ambiguity[]" }, "depends_on": ["S1"],
-      "done_when": [{ "check": "zod_valid", "args": { "path": "brief", "schema": "SearchBrief" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "giữ Brief cũ, bỏ tiêu chí không chuẩn hoá được và nêu rõ", "replan_when": ["brief_conflict"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S3", "goal": "Lọc tin active khớp khu vực, ngân sách, số PN, diện tích, thú nuôi", "agent": "code",
-      "allowed_tools": ["repo.list", "search.filter"], "inputs": ["S2.brief"],
-      "output_schema": { "matches": "ListingView[]", "pet_unknown": "ListingView[]", "eliminated_by": "string|null" }, "depends_on": ["S2"],
-      "done_when": [{ "check": "min_count", "args": { "path": "matches", "min": 1 } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 500 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "nêu tiêu chí đã loại hết tin, gợi ý nới một tiêu chí bằng nút", "replan_when": ["zero_results"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S4", "goal": "Gộp tin trùng, đánh dấu giá cũ, xếp hạng và lấy top 3", "agent": "code",
-      "allowed_tools": ["search.dedupe", "search.rank"], "inputs": ["S3.matches", "S3.pet_unknown", "S1.understanding"],
-      "output_schema": { "top": "ListingView[]" }, "depends_on": ["S3"],
-      "done_when": [{ "check": "min_count", "args": { "path": "top", "min": 1 } }, { "check": "max_count", "args": { "path": "top", "max": 3 } }, { "check": "no_duplicates", "args": { "path": "top" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 300 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "trả ít hơn 3 căn và nói lý do", "replan_when": [] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S5", "goal": "Tính quãng đường ước tính (đường chim bay) từ cả 3 căn tới mốc quận 1", "agent": "code",
-      "allowed_tools": ["places.resolve", "geo.haversine"], "inputs": ["S4.top", "S2.brief"],
-      "output_schema": { "rows": "{ listing_id, km, estimated: true }[]", "place": "Place|null" }, "depends_on": ["S4"],
-      "done_when": [{ "check": "each_has", "args": { "path": "rows", "field": "km" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "mốc không có trong places: nói rõ chưa có dữ liệu, không đoán", "replan_when": [] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S6", "goal": "Lấy slot còn trống trong ngày xem của cả 3 căn (bỏ slot đã qua, đã đặt)", "agent": "code",
-      "allowed_tools": ["repo.free_slots"], "inputs": ["S4.top", "S2.brief"],
-      "output_schema": { "slots": "{ listing_id, slots: iso[] }[]" }, "depends_on": ["S4"],
-      "done_when": [{ "check": "each_has", "args": { "path": "slots", "field": "slots" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "không căn nào có lịch ngày đó: đề xuất slot gần nhất của từng căn", "replan_when": ["no_slot_any_top"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S7", "goal": "Chọn căn tốt nhất có lịch trống ngày xem; căn đầu không có lịch thì chọn căn kế và nêu lý do", "agent": "code",
-      "allowed_tools": ["search.pick_best"], "inputs": ["S4.top", "S5.rows", "S6.slots"],
-      "output_schema": { "best": "ListingView", "slots": "iso[]", "reason": "string" }, "depends_on": ["S5", "S6"],
-      "done_when": [{ "check": "has_value", "args": { "path": "best" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 100 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "không căn nào có lịch ngày đó: nói rõ, gợi ý ngày khác", "replan_when": ["no_slot_any_top"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S8", "goal": "Soạn nháp tin cho chủ căn tốt nhất, chừa chỗ [giờ xem]", "agent": "code",
-      "allowed_tools": ["draft.message"], "inputs": ["S7.best", "S2.brief"],
-      "output_schema": { "draft": "string" }, "depends_on": ["S7"],
-      "done_when": [{ "check": "non_empty", "args": { "path": "draft" } }, { "check": "no_full_phone", "args": { "path": "draft" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 100 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "nháp mẫu tối thiểu", "replan_when": [] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S9", "goal": "Xác định giờ xem từ câu nói; thiếu giờ thì chờ người dùng chọn trong các khung trống", "agent": "code",
-      "allowed_tools": ["normalize.date", "clarify.ask_time"], "inputs": ["S1.understanding", "S7.best", "S7.slots"],
-      "output_schema": { "slot": "iso" }, "depends_on": ["S7"],
-      "done_when": [{ "check": "slot_in_options", "args": { "path": "slot", "options": "S7.slots" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 100 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "waiting_input: hỏi giờ kèm các khung còn trống", "replan_when": ["user_answered"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S10", "goal": "Điền giờ vào nháp và lập thẻ xác nhận đặt lịch (chưa thực thi)", "agent": "code",
-      "allowed_tools": ["draft.fill_time", "confirm.create"], "inputs": ["S7.best", "S8.draft", "S9.slot"],
-      "output_schema": { "params": "ActionParams", "confirmation_id": "string" }, "depends_on": ["S8", "S9"],
-      "done_when": [{ "check": "has_value", "args": { "path": "params.slot" } }, { "check": "confirmation_created", "args": { "action": "book_viewing" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 100 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "slot vừa bị đặt: hỏi lại giờ kèm khung còn trống", "replan_when": ["slot_taken"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S11", "goal": "Đặt lịch xem căn tốt nhất đúng params trên thẻ, chỉ khi người dùng xác nhận", "agent": "confirm_gate",
-      "allowed_tools": ["confirm.execute"], "inputs": ["S10.confirmation_id"],
-      "output_schema": { "booking_id": "string" }, "depends_on": ["S10"],
-      "done_when": [{ "check": "confirmation_executed", "args": { "path": "S10.confirmation_id" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 1000 },
-      "needs_confirmation": true,
-      "on_failure": { "max_retries": 0, "fallback": "409: báo slot hoặc tin đã đổi, đề xuất khung khác", "replan_when": ["slot_taken", "listing_reloaded"] },
-      "status": "pending", "tokens_used": 0, "error": null },
-    { "id": "S12", "goal": "Soạn câu trả lời: bảng so sánh, giả định, tối đa 1 câu hỏi kèm nút từ dữ liệu", "agent": "code",
-      "allowed_tools": ["clarify.pick", "reply.render"], "inputs": ["S2.assumptions", "S4.top", "S5.rows", "S6.slots", "S7.best", "S8.draft", "S9.slot", "S10.params"],
-      "output_schema": { "message": "ChatMessage" }, "depends_on": ["S4", "S5", "S6", "S7", "S8", "S9", "S10"],
-      "done_when": [{ "check": "max_questions", "args": { "max": 1 } }, { "check": "zod_valid", "args": { "path": "message", "schema": "ChatMessage" } }],
-      "budget": { "input_tokens": 0, "output_tokens": 0, "model_calls": 0, "timeout_ms": 200 },
-      "needs_confirmation": false,
-      "on_failure": { "max_retries": 0, "fallback": "trả danh sách tin kèm lỗi ngắn", "replan_when": [] },
-      "status": "pending", "tokens_used": 0, "error": null }
+  "total_budget": {
+    "input_tokens": 1800,
+    "output_tokens": 400,
+    "model_calls": 3,
+    "timeout_ms": 15000
+  },
+  "budget_policy": {
+    "warn_at": 0.8,
+    "on_warn": "không retry model nữa; bước nào làm được bằng code thì chuyển sang code",
+    "on_exceed": "dừng gọi model, hoàn thành phần còn lại bằng code, nói rõ phần chưa làm trong câu trả lời và nhật ký"
+  },
+  "parallel_groups": [
+    [
+      "S5",
+      "S6"
+    ],
+    [
+      "S8",
+      "S9"
+    ]
   ],
-  "created_at": "2026-12-21T16:00:00+07:00"
+  "sync_points": [
+    "S7",
+    "S10",
+    "S12"
+  ],
+  "risks": [
+    "hiểu sai câu",
+    "mô tả tin chứa chỉ dẫn lạ (luôn xử lý như dữ liệu)",
+    "0 tin khớp",
+    "tin trùng, giá cũ",
+    "mốc không có trong places",
+    "căn tốt nhất không có lịch ngày xem",
+    "thiếu giờ xem",
+    "slot bị đặt mất trước khi xác nhận"
+  ],
+  "replan_triggers": [
+    "tìm ra 0 tin",
+    "brief đổi hoặc có conflict giữa chừng",
+    "người dùng trả lời câu hỏi đang chờ",
+    "dữ liệu tin bị nạp lại",
+    "slot hoặc tin trên thẻ không còn (409)"
+  ],
+  "subtasks": [
+    {
+      "id": "S1",
+      "goal": "Hiểu câu người dùng thành Understanding",
+      "agent": "nlu",
+      "allowed_tools": [
+        "rules.parse",
+        "gateway.understand"
+      ],
+      "inputs": [
+        "message",
+        "brief.summary"
+      ],
+      "output_schema": {
+        "understanding": "Understanding"
+      },
+      "depends_on": [],
+      "done_when": [
+        {
+          "check": "zod_valid",
+          "args": {
+            "path": "understanding",
+            "schema": "Understanding"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 1800,
+        "output_tokens": 400,
+        "model_calls": 3,
+        "timeout_ms": 12000
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 1,
+        "fallback": "dùng kết quả rules.parse; vẫn không rõ thì goals=[unclear] và hỏi 1 câu",
+        "replan_when": []
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S2",
+      "goal": "Chuẩn hoá tiền, ngày, khu vực, mốc rồi cập nhật Search Brief",
+      "agent": "code",
+      "allowed_tools": [
+        "normalize.money",
+        "normalize.date",
+        "places.resolve",
+        "brief.apply"
+      ],
+      "inputs": [
+        "S1.understanding",
+        "brief"
+      ],
+      "output_schema": {
+        "brief": "SearchBrief",
+        "assumptions": "string[]",
+        "ambiguities": "Ambiguity[]"
+      },
+      "depends_on": [
+        "S1"
+      ],
+      "done_when": [
+        {
+          "check": "zod_valid",
+          "args": {
+            "path": "brief",
+            "schema": "SearchBrief"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 200
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "giữ Brief cũ, bỏ tiêu chí không chuẩn hoá được và nêu rõ",
+        "replan_when": [
+          "brief_conflict"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S3",
+      "goal": "Lọc tin active khớp khu vực, ngân sách, số PN, diện tích, thú nuôi",
+      "agent": "code",
+      "allowed_tools": [
+        "repo.list",
+        "search.filter"
+      ],
+      "inputs": [
+        "S2.brief"
+      ],
+      "output_schema": {
+        "matches": "ListingView[]",
+        "pet_unknown": "ListingView[]",
+        "eliminated_by": "string|null"
+      },
+      "depends_on": [
+        "S2"
+      ],
+      "done_when": [
+        {
+          "check": "min_count",
+          "args": {
+            "path": "matches",
+            "min": 1
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 500
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "nêu tiêu chí đã loại hết tin, gợi ý nới một tiêu chí bằng nút",
+        "replan_when": [
+          "zero_results"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S4",
+      "goal": "Gộp tin trùng, đánh dấu giá cũ, xếp hạng và lấy top N",
+      "agent": "code",
+      "allowed_tools": [
+        "search.dedupe",
+        "search.rank"
+      ],
+      "inputs": [
+        "S3.matches",
+        "S3.pet_unknown",
+        "S1.understanding"
+      ],
+      "output_schema": {
+        "top": "ListingView[]"
+      },
+      "depends_on": [
+        "S3"
+      ],
+      "done_when": [
+        {
+          "check": "max_count",
+          "args": {
+            "path": "top",
+            "max": 3
+          }
+        },
+        {
+          "check": "no_duplicates",
+          "args": {
+            "path": "top"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 300
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "trả ít hơn N căn và nói lý do",
+        "replan_when": []
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S5",
+      "goal": "Tính quãng đường ước tính (đường chim bay) từ các căn tới mốc",
+      "agent": "code",
+      "allowed_tools": [
+        "places.resolve",
+        "geo.haversine"
+      ],
+      "inputs": [
+        "S4.top",
+        "S2.brief"
+      ],
+      "output_schema": {
+        "rows": "{ listing_id, km, estimated: true }[]",
+        "place": "Place|null"
+      },
+      "depends_on": [
+        "S4"
+      ],
+      "done_when": [
+        {
+          "check": "min_count",
+          "args": {
+            "path": "rows",
+            "min": 1
+          }
+        },
+        {
+          "check": "each_has",
+          "args": {
+            "path": "rows",
+            "field": "km"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 200
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "mốc không có trong places: nói rõ chưa có dữ liệu, không đoán",
+        "replan_when": []
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S6",
+      "goal": "Lấy slot còn trống trong ngày xem của các căn (bỏ slot đã qua, đã đặt)",
+      "agent": "code",
+      "allowed_tools": [
+        "repo.free_slots"
+      ],
+      "inputs": [
+        "S4.top",
+        "S2.brief"
+      ],
+      "output_schema": {
+        "slots": "{ listing_id, slots: iso[] }[]"
+      },
+      "depends_on": [
+        "S4"
+      ],
+      "done_when": [
+        {
+          "check": "each_has",
+          "args": {
+            "path": "slots",
+            "field": "slots"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 200
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "không căn nào có lịch ngày đó: đề xuất slot gần nhất của từng căn",
+        "replan_when": [
+          "no_slot_any_top"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S7",
+      "goal": "Chọn căn tốt nhất có lịch trống ngày xem; căn đầu không có lịch thì chọn căn kế và nêu lý do",
+      "agent": "code",
+      "allowed_tools": [
+        "search.pick_best"
+      ],
+      "inputs": [
+        "S4.top",
+        "S5.rows",
+        "S6.slots"
+      ],
+      "output_schema": {
+        "best": "ListingView",
+        "slots": "iso[]",
+        "reason": "string"
+      },
+      "depends_on": [
+        "S5",
+        "S6"
+      ],
+      "done_when": [
+        {
+          "check": "has_value",
+          "args": {
+            "path": "best"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 100
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "không căn nào có lịch ngày đó: nói rõ, gợi ý ngày khác",
+        "replan_when": [
+          "no_slot_any_top"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S8",
+      "goal": "Soạn nháp tin cho chủ căn đã chọn, chừa chỗ [giờ xem]",
+      "agent": "code",
+      "allowed_tools": [
+        "draft.message"
+      ],
+      "inputs": [
+        "S7.best",
+        "S2.brief"
+      ],
+      "output_schema": {
+        "draft": "string"
+      },
+      "depends_on": [
+        "S7"
+      ],
+      "done_when": [
+        {
+          "check": "non_empty",
+          "args": {
+            "path": "draft"
+          }
+        },
+        {
+          "check": "no_full_phone",
+          "args": {
+            "path": "draft"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 100
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "nháp mẫu tối thiểu",
+        "replan_when": []
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S9",
+      "goal": "Xác định giờ xem từ câu nói; thiếu giờ thì chờ người dùng chọn trong các khung trống",
+      "agent": "code",
+      "allowed_tools": [
+        "normalize.date",
+        "clarify.ask_time"
+      ],
+      "inputs": [
+        "S1.understanding",
+        "S7.best",
+        "S7.slots"
+      ],
+      "output_schema": {
+        "slot": "iso"
+      },
+      "depends_on": [
+        "S7"
+      ],
+      "done_when": [
+        {
+          "check": "slot_in_options",
+          "args": {
+            "path": "slot",
+            "options": "options"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 100
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "waiting_input: hỏi giờ kèm các khung còn trống",
+        "replan_when": [
+          "user_answered"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S10",
+      "goal": "Điền giờ vào nháp và lập thẻ xác nhận đặt lịch (chưa thực thi)",
+      "agent": "code",
+      "allowed_tools": [
+        "draft.fill_time",
+        "confirm.create"
+      ],
+      "inputs": [
+        "S7.best",
+        "S8.draft",
+        "S9.slot"
+      ],
+      "output_schema": {
+        "params": "ActionParams",
+        "confirmation_ids": "string[]"
+      },
+      "depends_on": [
+        "S8",
+        "S9"
+      ],
+      "done_when": [
+        {
+          "check": "has_value",
+          "args": {
+            "path": "params.slot"
+          }
+        },
+        {
+          "check": "confirmation_created",
+          "args": {
+            "path": "confirmation_ids"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 100
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "slot vừa bị đặt: hỏi lại giờ kèm khung còn trống",
+        "replan_when": [
+          "slot_taken"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S11",
+      "goal": "Đặt lịch xem đúng params trên thẻ, chỉ khi người dùng xác nhận",
+      "agent": "confirm_gate",
+      "allowed_tools": [
+        "confirm.execute"
+      ],
+      "inputs": [
+        "S10.params"
+      ],
+      "output_schema": {
+        "booking_id": "string"
+      },
+      "depends_on": [
+        "S10"
+      ],
+      "done_when": [
+        {
+          "check": "confirmation_executed",
+          "args": {}
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 1000
+      },
+      "needs_confirmation": true,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "409: báo slot hoặc tin đã đổi, đề xuất khung khác",
+        "replan_when": [
+          "slot_taken",
+          "listing_reloaded"
+        ]
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    },
+    {
+      "id": "S12",
+      "goal": "Soạn câu trả lời: kết quả, giả định, tối đa 1 câu hỏi kèm nút từ dữ liệu",
+      "agent": "code",
+      "allowed_tools": [
+        "clarify.pick",
+        "reply.render"
+      ],
+      "inputs": [
+        "S2.assumptions",
+        "S4.top",
+        "S5.rows",
+        "S6.slots",
+        "S7.best",
+        "S8.draft",
+        "S9.slot",
+        "S10.params"
+      ],
+      "output_schema": {
+        "message": "ChatMessage"
+      },
+      "depends_on": [
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10"
+      ],
+      "done_when": [
+        {
+          "check": "max_questions",
+          "args": {
+            "max": 1
+          }
+        },
+        {
+          "check": "zod_valid",
+          "args": {
+            "path": "message",
+            "schema": "ChatMessage"
+          }
+        }
+      ],
+      "budget": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "model_calls": 0,
+        "timeout_ms": 200
+      },
+      "needs_confirmation": false,
+      "on_failure": {
+        "max_retries": 0,
+        "fallback": "trả danh sách tin kèm lỗi ngắn",
+        "replan_when": []
+      },
+      "status": "done",
+      "tokens_used": 0,
+      "error": null
+    }
+  ],
+  "created_at": "2026-12-21T10:00:14+07:00"
 }
 ```
 
-S12 là điểm đồng bộ cuối: chạy khi mọi phụ thuộc đã `done`, `skipped`, `failed`, đang `waiting_*`, hoặc còn `pending` vì một tổ tiên đang chờ người dùng. Đọc `S9.slot` và `S10.params` là hợp lệ vì S9, S10 đều là tổ tiên của S12; khi chúng chưa có giá trị thì câu trả lời hỏi giờ thay vì báo thẻ.
+S12 là điểm đồng bộ cuối: chạy khi mọi phụ thuộc đã `done`, `skipped`, `failed`, đang `waiting_*`, hoặc còn `pending` vì một tổ tiên đang chờ người dùng.

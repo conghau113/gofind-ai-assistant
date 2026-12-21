@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24-slim AS build
+FROM node:24-slim AS deps
 # Công cụ biên dịch phòng khi better-sqlite3 không có bản dựng sẵn.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
@@ -9,6 +9,12 @@ COPY server/package.json server/
 COPY web/package.json web/
 RUN npm ci --no-audit --no-fund
 COPY . .
+
+# Chạy test bằng Docker: docker build --target test . (compose không build stage này)
+FROM deps AS test
+RUN npm run typecheck && npm test
+
+FROM deps AS build
 RUN npm run build \
   && npm prune --omit=dev --no-audit --no-fund \
   && node -e "new (require('better-sqlite3'))(':memory:').close()"
