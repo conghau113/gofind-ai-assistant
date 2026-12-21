@@ -58,22 +58,31 @@
   - Chạy thật (server cổng 3917 + provider giả HTTP thật cổng 3918, không stub fetch): kiểm tra kết nối OK; câu lạ → `mode: llm`, S1 720 token, Brief Phú Nhuận/12 triệu; hỏi ban công L006 → agent qa; base URL trả 302 → `network_error`, provider không bị gọi tới địa chỉ chuyển hướng. Khoá không có trong file DB, WAL, log server. Trên Chrome: nhập khoá ở tab Cài đặt model → ô khoá trống, hiện khoá che, kiểm tra kết nối báo thành công; khoá không có trong localStorage, sessionStorage, DOM.
   - **Chưa đo token với model thật**: máy không có Ollama, chưa có khoá. Tác giả cần tự nhập khoá trên giao diện để đo (mục "Xong khi" của B5).
 
+- **B6 — Giao diện còn lại và tài liệu** (21/12, khoảng 18:25)
+  - `web/src/components/app/ImportDialog.tsx`: Nạp JSON (Nạp thêm / Xoá hết rồi nạp), hiện số tin, địa điểm, tin trùng, từng tin bị bỏ qua kèm lý do. Danh sách owner ở TopBar tải lại sau khi nạp.
+  - `PlanPanel.tsx`: từng task con (trạng thái, phụ thuộc, agent, token / ngân sách, cần xác nhận, lỗi), tổng token kế hoạch, nhóm song song, "Kế hoạch JSON" mở ra xem.
+  - `LogsPanel.tsx`: theo nhiệm vụ (tổng, cached, số lần ước lượng, số lượt, thời gian), theo lượt (mọi lượt, kể cả 0 lần gọi), theo agent; bảng từng lần gọi (retry, lỗi, kiểm tra kết nối); Tải JSON; Xoá nhật ký (bấm hai lần); audit.
+  - `Dockerfile`: thêm stage `test` (`docker build --target test .`).
+  - `README.md` mới. `ARCHITECTURE.md`: phụ lục là kế hoạch do app sinh (plan v2 sau khi xác nhận), dòng số đo thật của nhiệm vụ mẫu. `docs/sample-log.json`: tải từ app.
+  - Đã kiểm: `npm test` 214/214, `npm run typecheck` sạch, `npm run build` xong; `docker build --target test .` 214/214 trong container; `docker compose build` + `up -d` → `/api/health` ok, trang tải được.
+  - Chrome thật (server cổng 3917, DB tạm; provider giả cổng 3918 chỉ để thử nhật ký): đặt giờ 21/12 10:00, mã T1, chạy nhiệm vụ mẫu → bảng kế hoạch đúng; bấm giờ, Xác nhận → đặt lịch L001 T7 26/12 09:00. Cài đặt model (provider giả) → Kiểm tra kết nối; mã T2, câu lạ → nhật ký hiện 2 lần gọi (connection_test ở T1, understand ở T2), 600 vào / 128 cached / 60 ra, nguồn provider; audit có create + confirm. Nạp JSON: nạp thêm 2 tin + 1 tin hỏng → "Đã nạp 2 tin… Bỏ qua 1" kèm lý do; xoá hết rồi nạp → 2 tin, 0 trùng; vai owner có chủ mới (U90). Phiên mới giữ Brief; Reset (bấm hai lần) → renter, giờ thật, Brief trống.
+  - Nhiệm vụ mẫu khi ĐÃ cấu hình model vẫn 0 lần gọi (đã chạy thật, nhiệm vụ T3).
+
 ## Đang dở
 - Chưa có.
 
 ## Lỗi còn lại / chưa làm (đúng phạm vi bước sau)
 - Khi trả lời bằng tham chiếu căn ("đặt lịch xem căn L001" rồi chọn giờ), câu trả lời gọn vẫn kèm một thẻ tin của căn đó (từ bước resolve_ref). Không sai, chỉ hơi thừa.
-- Gửi tin thật chỉ ghi vào bảng `sent_messages`; chưa có chỗ xem trong UI (B6 có thể hiện cùng audit).
-- Tab Nhật ký chưa hiện audit (`GET /api/audit` đã có) → B6.
-- Chưa đo token với model thật (cần tác giả nhập khoá). Số trong ARCHITECTURE.md vẫn là ước tính → B6.
+- Gửi tin thật chỉ ghi vào bảng `sent_messages`; UI chỉ thấy qua audit (`send_message.confirm`), chưa có bảng riêng.
+- **Chưa đo token với model thật.** Container của tác giả có 2 lần kiểm tra kết nối tới Gemini lỗi 404: base URL đúng là `https://generativelanguage.googleapis.com/v1beta/openai` (đã ghi trong README). Đo xong thì thay `docs/sample-log.json` bằng một câu luật không hiểu và ghi số vào ARCHITECTURE mục 5.
+- `docker-compose.yml` và DECISIONS (giả định 2) nói có biến `ALLOW_PRIVATE_BASE_URL=false` để chặn base URL nội bộ, nhưng code không đọc biến này: localhost/LAN luôn được phép. README đã viết đúng hành vi thật. Hoặc làm biến, hoặc bỏ dòng trong compose và sửa DECISIONS.
 - Model chỉ được gọi khi rules không nhận ra ý định nào. Câu rules hiểu một phần (sót tiêu chí) không được model bổ sung. Cân nhắc thêm kiểm "phủ câu" nếu còn giờ.
 - Cache `Understanding` trong phiên (lớp 7 của bảng tiết kiệm token) chưa làm.
-- Tab Nhật ký chưa hiện CallLog (`GET /api/logs` đã có) và tab Kế hoạch chưa có bảng token/ngân sách → B6. Ô cài đặt model mới ở mức tối thiểu.
 - `server/test/app.test.ts` còn `it.each(ROUTES)` cho route 501, nay ROUTES rỗng nên không chạy test nào.
 - `time_raw` và `raw` do rules sinh ra ở dạng đã bỏ dấu ("thu 7 nay"); hiển thị cho người dùng thì dùng giá trị đã chuẩn hoá, không dùng raw.
 - (Thấy khi thử B3, thuộc backend) Ở phiên mới, nếu lượt trước là "Có căn nào mới không?" và không có căn mới, câu "đặt lịch xem căn đầu tiên thứ 7 này" trả "Mình chưa có danh sách căn nào để chọn" thay vì dùng kết quả tìm theo Brief. Gõ kèm yêu cầu tìm thì chạy đúng. Chưa sửa (ngoài phạm vi B3).
 - Gửi tin bị lỗi mạng thì chữ vừa gõ không được giữ lại trong ô nhập.
-- Chưa chạy lại `docker compose up --build` sau B2 (B2 không đổi Dockerfile; seed nằm trong `server/src` nên `COPY . .` đã gồm).
+- Thử bằng curl trên Windows (Git Bash) làm hỏng dấu tiếng Việt trong body; thử API thì dùng `fetch` của Node.
 
 ## Ghi chú cho người làm tiếp
 - Thêm route mới: xoá dòng tương ứng khỏi `ROUTES` trong `server/src/app.ts` (route còn 501), đăng ký handler trong `server/src/api.ts`.
@@ -87,8 +96,8 @@
 
 ## Lệnh
 - Dev: `npm run dev:server` (cổng 3000) và `npm run dev:web` (Vite, proxy `/api`).
-- Test: `npm test`. Typecheck: `npm run typecheck`.
+- Test: `npm test` (hoặc `docker build --target test .`). Typecheck: `npm run typecheck`.
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-`docs/steps/B6-ui-con-lai.md`
+`docs/steps/B7-nghiem-thu.md`

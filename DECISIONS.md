@@ -66,6 +66,13 @@ Không còn là giả định.
 - **EvalLog**: mỗi nhiệm vụ có `plan` và `subtasks` của lượt cuối; thêm `turns` (từng lượt: thời gian, plan id, version, token), `by_agent`, `by_turn`. `duration_ms` là tổng thời gian xử lý các lượt. `run_id` sinh một lần, đổi khi xoá nhật ký.
 - **Hỏi về một căn**: trả bằng trường dữ liệu nếu có (giá, PN, diện tích, thú nuôi, địa chỉ, lịch). Không có thì mới gọi model với đúng căn đó; câu trả lời ghi "(model đọc mô tả tin, nên kiểm lại với chủ nhà)".
 
+### Giả định chọn ở B6 (giao diện còn lại, tài liệu)
+
+- **Nạp JSON** đọc file ngay trong trình duyệt, chỉ kiểm file là JSON và có mảng `listings`; kiểm từng tin là việc của server. Kết quả hiện ngay trong hộp thoại, gồm từng tin bị bỏ qua (vị trí, id, lý do).
+- **Bảng "Theo lượt"** hiện mọi lượt của nhiệm vụ, kể cả lượt do code xử lý (0 lần gọi), lấy từ `turns` của `/api/logs`.
+- **Test bằng Docker**: thêm stage `test` trong `Dockerfile` (`docker build --target test .`). Ảnh chạy đã bỏ devDependencies nên không chạy test được; compose chỉ build stage cuối.
+- **`docs/sample-log.json`** là nhật ký tải từ app khi chạy nhiệm vụ mẫu **chưa cấu hình model**: luật hiểu trọn câu nên 0 lần gọi. Không dùng provider giả để làm mẫu, vì số token giả sẽ gây hiểu nhầm.
+
 ## Kỹ thuật
 
 4. **Server chạy TypeScript trực tiếp** bằng type stripping có sẵn của Node (Node 24 trong container, máy dev dùng Node 22.19 cũng chạy được), không có bước build cho server. Import dùng đuôi `.ts`; tsconfig bật `erasableSyntaxOnly` để không dùng cú pháp Node không bỏ được (enum, namespace…). Lý do: ít công cụ hơn, image build nhanh hơn.
