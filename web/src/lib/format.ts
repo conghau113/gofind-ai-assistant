@@ -40,3 +40,10 @@ export function showValue(key: Key, v: unknown): string {
   if (key === "pet") return PET_LABEL[String(v)] ?? String(v);
   return String(v);
 }
+
+/** "2026-12-26T09:00:00+07:00" → "T7 26/12 09:00" (theo giờ VN ghi trong chuỗi). */
+export function formatSlot(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const js = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${js === 0 ? "CN" : `T${js + 1}`} ${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}`;
+}

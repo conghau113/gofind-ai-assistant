@@ -4,18 +4,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { QR } from "@/lib/api";
+import { ConfirmationCard, type CardActions } from "./ConfirmationCard";
 import { ListingCard } from "./ListingCard";
 
 const MODE_LABEL = { mock: "mock", llm: "LLM", code: "code" } as const;
 
 type Props = {
   messages: TAppState["messages"];
+  confirmations: TAppState["confirmations"];
+  cards: CardActions;
   busy: boolean;
   pendingText: string | null;
   onSend: (body: { message: string } | { quick_reply: QR }) => void;
 };
 
-export function Chat({ messages, busy, pendingText, onSend }: Props) {
+export function Chat({ messages, confirmations, cards, busy, pendingText, onSend }: Props) {
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages.length, pendingText]);
@@ -27,6 +30,9 @@ export function Chat({ messages, busy, pendingText, onSend }: Props) {
     setText("");
   };
   const last = messages.at(-1);
+  // mỗi thẻ chỉ hiện ở tin đầu tiên nhắc tới nó (tin "Đã đặt lịch" cũng mang id thẻ)
+  const cardHome = new Map<string, string>();
+  for (const m of messages) for (const id of m.confirmation_ids) if (!cardHome.has(id)) cardHome.set(id, m.id);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -60,6 +66,10 @@ export function Chat({ messages, busy, pendingText, onSend }: Props) {
                   {m.listings.map((l, i) => <ListingCard key={l.id} l={l} index={i} />)}
                 </div>
               )}
+              {m.confirmation_ids.filter((id) => cardHome.get(id) === m.id).map((id) => {
+                const c = confirmations.find((x) => x.id === id);
+                return c ? <ConfirmationCard key={id} c={c} busy={busy} {...cards} /> : null;
+              })}
               {m.quick_replies.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {m.quick_replies.map((q) => (

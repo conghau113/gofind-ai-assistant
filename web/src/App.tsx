@@ -37,6 +37,7 @@ export default function App() {
       setPlaces(await api.places()); // dữ liệu có thể vừa nạp lại hoặc reset
     } catch (e) {
       setError((e as Error).message);
+      api.state().then(setState).catch(() => {}); // lỗi 409 có thể đã đổi trạng thái ở server (thẻ hết hạn...)
     } finally {
       setBusy(false);
     }
@@ -62,6 +63,16 @@ export default function App() {
       setError((e as Error).message);
       return false;
     }
+  };
+  // Thẻ xác nhận: lỗi 409 (token cũ, hết hạn, slot vừa bị đặt) hiện ở thanh báo; state luôn tải lại để thẻ đúng trạng thái server
+  const cards = {
+    onSave: async (id: string, params: TAppState["confirmations"][number]["params"]) => {
+      let ok = false;
+      await run(async () => { await api.editConfirmation(id, params); ok = true; });
+      return ok;
+    },
+    onConfirm: (c: TAppState["confirmations"][number]) => run(() => api.confirm(c.id, c.token)),
+    onCancel: (id: string) => run(() => api.cancelConfirmation(id)),
   };
   const removeBrief = (key: Key) => {
     setError(null);
@@ -96,7 +107,7 @@ export default function App() {
       )}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section className="min-h-0 border-r">
-          <Chat messages={state.messages} busy={busy} pendingText={pendingText} onSend={send} />
+          <Chat messages={state.messages} confirmations={state.confirmations} cards={cards} busy={busy} pendingText={pendingText} onSend={send} />
         </section>
         <aside className="min-h-0 overflow-y-auto p-4">
           <Tabs defaultValue="brief">

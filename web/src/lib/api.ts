@@ -1,5 +1,5 @@
 // Gọi API backend. Lỗi luôn theo ApiError của contract → ném ApiFail có message tiếng Việt.
-import type { TAppState, TSearchBrief } from "../../../shared/contract.ts";
+import type { TAppState, TChatMessage, TConfirmation, TSearchBrief } from "../../../shared/contract.ts";
 
 export class ApiFail extends Error {}
 
@@ -42,6 +42,11 @@ export const api = {
     call<TSearchBrief>("DELETE", `/api/brief/${key}?session_id=${encodeURIComponent(sessionId())}`),
   owners: () => call<Owner[]>("GET", "/api/owners"),
   places: () => call<Place[]>("GET", "/api/places"),
+  editConfirmation: (id: string, params: TConfirmation["params"]) =>
+    call<TConfirmation>("PATCH", `/api/confirmations/${id}`, { params, session_id: sessionId() }),
+  confirm: (id: string, token: string) =>
+    call<{ confirmation: TConfirmation; message: TChatMessage }>("POST", `/api/confirmations/${id}/confirm`, { token, session_id: sessionId() }),
+  cancelConfirmation: (id: string) => call<TConfirmation>("POST", `/api/confirmations/${id}/cancel`, { session_id: sessionId() }),
   async newSession() {
     setSessionId((await call<{ session_id: string }>("POST", "/api/admin/session")).session_id);
   },
