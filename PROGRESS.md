@@ -23,6 +23,16 @@
   - `normalize/date.ts`: nhận "27 tháng 12" và "ngày 27 tháng 12".
   - Đã kiểm: `npm test` 169/169 xanh (chạy 4 lần liên tiếp), `npm run typecheck` sạch; server thật (cổng 3917, vì 3000 đang có tiến trình khác) trả `Chưa có dữ liệu địa điểm "trường RMIT"` và `view_date = 2026-12-27`.
 
+- **B3 — Giao diện chat** (21/12, khoảng 17:05)
+  - `web/src/lib/api.ts` (gọi API, lỗi theo `ApiError`, `session_id` ở localStorage), `lib/format.ts` (nhãn tiêu chí, trạng thái, nguồn, định dạng tiền/ngày).
+  - `components/app/TopBar.tsx`: vai (guest/renter/owner + chọn owner), giờ VN (đặt / về giờ thật), mã nhiệm vụ, Phiên mới, Reset (bấm hai lần). Nạp JSON để khung (nút tắt) → B6.
+  - `components/app/Chat.tsx` + `ListingCard.tsx`: tin nhắn, nhãn mock/LLM/code, giả định, một câu hỏi, nút bấm nhanh (chỉ ở tin cuối), thẻ tin (giá, giá cũ, mới, trùng, quãng đường ước tính, ghi chú, liên hệ đã che từ backend). Mọi chữ từ tin đăng render dạng text; không có `dangerouslySetInnerHTML` trong `web/src`.
+  - `components/app/BriefPanel.tsx`: xem/sửa/xoá từng tiêu chí, trạng thái + nguồn + thời điểm cập nhật/chốt; có conflict thì hai nút "Giữ" / "Dùng mới".
+  - Tab Kế hoạch / Nhật ký / Cài đặt model mới là khung (B5, B6).
+  - Trạng thái: đang tải (cả trang, và "Đang xử lý…" khi chờ chat), rỗng (gợi ý câu mẫu), lỗi (thanh báo đỏ; trang lỗi có nút Thử lại).
+  - Đã kiểm trên Chrome thật (server cổng 3917, DB tạm, bản build `web/dist`): gõ yêu cầu → thẻ L007, SĐT `090****606`; sửa giá tối đa 10 → 12 triệu ở tab Brief (nguồn "bạn sửa"); bấm Phiên mới, hỏi "Có căn nào mới không?" → trả lời theo nhu cầu đã lưu (Bình Thạnh · tối đa 12 triệu · 1 PN · nuôi mèo), không hỏi lại. Nút giờ "T7 26/12 11:00" bấm được, kế hoạch chạy tiếp. Tắt server rồi gửi → hiện "Không kết nối được máy chủ.". `npm test` 169/169, `npm run typecheck` sạch (server + web), `npm run build` xong.
+  - Lỗi đã sửa khi chạy thật: `useEffect(() => el.scrollIntoView())` làm trắng trang, vì Chrome mới cho `scrollIntoView` trả về Promise và React coi đó là hàm dọn dẹp. Đã bọc ngoặc nhọn mọi effect.
+
 ## Đang dở
 - Chưa có.
 
@@ -30,6 +40,8 @@
 - Chưa tạo `Confirmation` thật: bước "điền giờ và lập thẻ" mới trả `params`; `done_when` của nó chưa có `confirmation_created`; `AppState.confirmations` luôn `[]`. → B4.
 - Chưa có cấu hình model: `AppState.settings` cố định `mode: "mock"`; test Reset chưa kiểm "khoá còn" (đã để TODO trong `server/test/api.test.ts`). → B5.
 - `time_raw` và `raw` do rules sinh ra ở dạng đã bỏ dấu ("thu 7 nay"); hiển thị cho người dùng thì dùng giá trị đã chuẩn hoá, không dùng raw.
+- (Thấy khi thử B3, thuộc backend) Ở phiên mới, nếu lượt trước là "Có căn nào mới không?" và không có căn mới, câu "đặt lịch xem căn đầu tiên thứ 7 này" trả "Mình chưa có danh sách căn nào để chọn" thay vì dùng kết quả tìm theo Brief. Gõ kèm yêu cầu tìm thì chạy đúng. Chưa sửa (ngoài phạm vi B3).
+- Gửi tin bị lỗi mạng thì chữ vừa gõ không được giữ lại trong ô nhập.
 - Chưa chạy lại `docker compose up --build` sau B2 (B2 không đổi Dockerfile; seed nằm trong `server/src` nên `COPY . .` đã gồm).
 
 ## Ghi chú cho người làm tiếp
@@ -47,4 +59,4 @@
 - Docker: `docker compose up --build`.
 
 ## Bước tiếp theo
-`docs/steps/B3-ui-chat.md`
+`docs/steps/B4-xac-nhan.md`

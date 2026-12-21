@@ -46,6 +46,7 @@ Không còn là giả định.
 6. **shadcn/ui** cài bằng CLI chính thức (4.24, preset Nova, base Radix). CLI này dùng gói `cn` thay cho `clsx` + `tailwind-merge`; giữ nguyên như CLI sinh ra.
 7. Route API chưa làm trả **501** `{ error: { code: "not_implemented", message } }`. API không tồn tại trả 404 cùng dạng. Lỗi không xử lý trả 500 chung chung, không kèm chi tiết, để tránh lộ dữ liệu nhạy cảm.
 8. Các đường dẫn không phải `/api/*` trả `index.html` của bản build web (SPA fallback).
+9. **Giao diện (B3)**: `session_id` giữ ở localStorage (không phải bí mật, chỉ để tải lại trang vẫn đúng phiên; server vẫn tự chọn phiên hiện tại nếu id sai). Frontend chỉ import *kiểu* từ `shared/contract.ts`, không kiểm Zod ở client: backend đã kiểm. Ô sửa giá trong Search Brief nhập theo **triệu** (gõ `10` = 10.000.000), khu vực ngăn bằng dấu phẩy, mốc nhập bằng mã địa điểm (contract chưa có API trả danh sách địa điểm). Nút Reset bấm hai lần (không dùng hộp thoại của trình duyệt). Nút bấm nhanh chỉ bấm được ở tin trả lời cuối cùng, tránh bấm lại câu hỏi cũ.
 
 ## Khai báo dùng AI
 

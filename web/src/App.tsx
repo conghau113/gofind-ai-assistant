@@ -1,26 +1,125 @@
-import { useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCallback, useEffect, useState } from "react";
+import type { TAppState } from "../../shared/contract.ts";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BriefPanel } from "@/components/app/BriefPanel";
+import { Chat } from "@/components/app/Chat";
+import { TopBar } from "@/components/app/TopBar";
+import { api, type QR } from "@/lib/api";
+import type { Key } from "@/lib/format";
 
 export default function App() {
-  const [health, setHealth] = useState<"đang kiểm" | "ổn" | "lỗi">("đang kiểm");
+  const [state, setState] = useState<TAppState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [pendingText, setPendingText] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch("/api/health")
-      .then((r) => setHealth(r.ok ? "ổn" : "lỗi"))
-      .catch(() => setHealth("lỗi"));
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      setState(await api.state());
+    } catch (e) {
+      setLoadError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  /** Chạy một thao tác rồi tải lại state. Lỗi hiện ở thanh báo, không làm mất màn hình. */
+  const run = useCallback(async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      setState(await api.state());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }, []);
 
+  const send = (body: { message: string } | { quick_reply: QR }) => {
+    setPendingText("message" in body ? body.message : body.quick_reply.label);
+    setBusy(true);
+    setError(null);
+    api.chat(body)
+      .then(setState)
+      .catch((e) => setError((e as Error).message))
+      .finally(() => { setBusy(false); setPendingText(null); });
+  };
+
+  const editBrief = async (key: Key, value: unknown) => {
+    setError(null);
+    try {
+      const brief = await api.editBrief(key, value);
+      setState((s) => (s ? { ...s, brief } : s));
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    }
+  };
+  const removeBrief = (key: Key) => {
+    setError(null);
+    api.removeBrief(key)
+      .then((brief) => setState((s) => (s ? { ...s, brief } : s)))
+      .catch((e) => setError((e as Error).message));
+  };
+
+  if (!state) {
+    return (
+      <main className="flex h-screen items-center justify-center text-sm">
+        {loadError ? (
+          <div className="space-y-2 text-center">
+            <div className="text-destructive">{loadError}</div>
+            <Button size="sm" variant="outline" onClick={load}>Thử lại</Button>
+          </div>
+        ) : (
+          <div className="text-muted-foreground">Đang tải…</div>
+        )}
+      </main>
+    );
+  }
+
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>GoFind AI Assistant</CardTitle>
-        </CardHeader>
-        <CardContent className="flex items-center gap-2 text-sm">
-          Máy chủ: <Badge variant={health === "ổn" ? "default" : "destructive"}>{health}</Badge>
-        </CardContent>
-      </Card>
-    </main>
+    <div className="flex h-screen flex-col">
+      <TopBar state={state} busy={busy} run={run} />
+      {error && (
+        <div className="flex items-center justify-between bg-destructive/10 px-4 py-1.5 text-sm text-destructive">
+          {error}
+          <button className="text-xs underline" onClick={() => setError(null)}>Đóng</button>
+        </div>
+      )}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="min-h-0 border-r">
+          <Chat messages={state.messages} busy={busy} pendingText={pendingText} onSend={send} />
+        </section>
+        <aside className="min-h-0 overflow-y-auto p-4">
+          <Tabs defaultValue="brief">
+            <TabsList>
+              <TabsTrigger value="brief">Search Brief</TabsTrigger>
+              <TabsTrigger value="plan">Kế hoạch</TabsTrigger>
+              <TabsTrigger value="logs">Nhật ký</TabsTrigger>
+              <TabsTrigger value="settings">Cài đặt model</TabsTrigger>
+            </TabsList>
+            <TabsContent value="brief">
+              <BriefPanel brief={state.brief} busy={busy} onEdit={editBrief} onRemove={removeBrief} />
+            </TabsContent>
+            <TabsContent value="plan" className="text-sm text-muted-foreground">
+              {state.plan
+                ? `Kế hoạch ${state.plan.id} v${state.plan.version}: ${state.plan.subtasks.length} nhiệm vụ con. Bảng chi tiết làm ở B6.`
+                : "Chưa có kế hoạch."}
+            </TabsContent>
+            <TabsContent value="logs" className="text-sm text-muted-foreground">
+              Nhật ký gọi model và audit: làm ở B6.
+            </TabsContent>
+            <TabsContent value="settings" className="text-sm text-muted-foreground">
+              Chế độ hiện tại: <b>{state.settings.mode}</b>. Ô nhập base URL, model, API key: làm ở B5/B6.
+            </TabsContent>
+          </Tabs>
+        </aside>
+      </div>
+    </div>
   );
 }
