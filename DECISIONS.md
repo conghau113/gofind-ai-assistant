@@ -118,6 +118,7 @@ Không còn là giả định.
 - Cursor (Grok) kiểm tra B6, sửa lỗi luật hiểu một phần câu rồi bỏ sót ý, ghi chú ở `.cursor/HANDOFF.md` để Claude soát lại.
 - Cursor (Grok) chạy B7 nghiệm thu trên clone sạch, không sửa code sản phẩm. Báo cáo ở `.cursor/B7-REPORT.md`.
 - Cursor (Grok) sửa `"Quận N tối đa"` bị đọc thành tỷ, rồi khớp tên khu vực nói tắt với `area` đã nạp. Ghi chú soát: `.cursor/HANDOFF.md`.
+- Claude Code soát lần cuối với model thật (Gemini `gemini-3.5-flash-lite`, khoá của tác giả nạp bằng script vào RAM, không vào file hay log): chạy bộ câu thử, sửa các lỗi ghi ở mục "Giả định chọn khi soát lần cuối", quét khoá trong repo, lịch sử git, log và DB (không thấy).
 
 ## Phần còn thiếu (theo ưu tiên)
 

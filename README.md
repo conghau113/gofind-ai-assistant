@@ -7,7 +7,7 @@ Tài liệu: `ARCHITECTURE.md` (kiến trúc, kế hoạch JSON của nhiệm v�
 ## Chạy (máy chỉ cần Docker)
 
 ```bash
-git clone <repo> gofind && cd gofind
+git clone https://github.com/conghau113/gofind-ai-assistant.git gofind && cd gofind
 docker compose up --build
 # mở http://localhost:3000
 ```
@@ -18,7 +18,7 @@ Chưa nhập khoá model thì app chạy chế độ mock: luồng vẫn đầy 
 
 ## Nhập model (tab "Cài đặt model")
 
-Nhập base URL tương thích OpenAI Chat Completions, tên model, API Key → **Lưu** → **Kiểm tra kết nối**. Nút **Xoá khoá** xoá khoá khỏi server.
+Nhập base URL tương thích OpenAI Chat Completions, tên model, API Key → **Kiểm tra kết nối** (lưu rồi kiểm luôn, không cần bấm Lưu trước) hoặc **Lưu và kiểm tra**. Ô trạng thái phía trên báo model dùng được hay không, kèm lý do provider trả về nếu lỗi (đã che khoá). Nút **Xoá khoá** xoá khoá khỏi server.
 
 - Khoá chỉ nằm trong RAM của backend: không vào DB, file, log, localStorage, cookie hay URL. Ô nhập xoá khoá ngay khi gửi; giao diện chỉ hiện dạng che. Tắt container là mất khoá, cần nhập lại.
 - Đổi base URL thì khoá cũ bị xoá; khoá chỉ được gửi tới base URL đã nhập.
