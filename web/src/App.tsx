@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BriefPanel } from "@/components/app/BriefPanel";
 import { Chat } from "@/components/app/Chat";
+import { LogsPanel } from "@/components/app/LogsPanel";
 import { ModelSettings } from "@/components/app/ModelSettings";
+import { PlanPanel } from "@/components/app/PlanPanel";
 import { TopBar } from "@/components/app/TopBar";
 import { api, type Place, type QR } from "@/lib/api";
 import type { Key } from "@/lib/format";
@@ -121,13 +123,11 @@ export default function App() {
             <TabsContent value="brief">
               <BriefPanel brief={state.brief} places={places} busy={busy} onEdit={editBrief} onRemove={removeBrief} />
             </TabsContent>
-            <TabsContent value="plan" className="text-sm text-muted-foreground">
-              {state.plan
-                ? `Kế hoạch ${state.plan.id} v${state.plan.version}: ${state.plan.subtasks.length} nhiệm vụ con. Bảng chi tiết làm ở B6.`
-                : "Chưa có kế hoạch."}
+            <TabsContent value="plan">
+              <PlanPanel plan={state.plan} />
             </TabsContent>
-            <TabsContent value="logs" className="text-sm text-muted-foreground">
-              Nhật ký gọi model và audit: làm ở B6.
+            <TabsContent value="logs">
+              <LogsPanel refreshKey={state} busy={busy} run={run} />
             </TabsContent>
             <TabsContent value="settings">
               <ModelSettings settings={state.settings} busy={busy} run={run} />

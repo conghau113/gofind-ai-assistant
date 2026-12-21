@@ -3,6 +3,7 @@ import type { TAppState } from "../../../../shared/contract.ts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ImportDialog } from "@/components/app/ImportDialog";
 import { api, type Owner } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
@@ -20,7 +21,8 @@ export function TopBar({ state, busy, run }: Props) {
   const [task, setTask] = useState(state.task_id);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  useEffect(() => { api.owners().then(setOwners).catch(() => setOwners([])); }, [state.session_id]);
+  // tải lại mỗi khi state đổi: dữ liệu vừa nạp có thể có owner mới
+  useEffect(() => { api.owners().then(setOwners).catch(() => setOwners([])); }, [state]);
   useEffect(() => { setTask(state.task_id); }, [state.task_id]);
 
   const pickRole = (role: string) => {
@@ -60,7 +62,7 @@ export function TopBar({ state, busy, run }: Props) {
       </form>
 
       <div className="ml-auto flex items-center gap-2">
-        <Button size="sm" variant="outline" disabled title="Làm ở bước B6">Nạp JSON</Button>
+        <ImportDialog busy={busy} run={run} />
         <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => api.newSession())}>Phiên mới</Button>
         {confirmReset ? (
           <>
