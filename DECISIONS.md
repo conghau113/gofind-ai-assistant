@@ -27,7 +27,7 @@ Không còn là giả định.
 - **Số phòng ngủ** lọc bằng đúng số người dùng nói (2PN không gồm 3PN).
 - **"tầm 10 triệu"** thành `budget_max = 10 triệu` ở trạng thái inferred, kèm giả định. Nếu ngân sách đã confirmed thì giá trị ước chừng không ghi đè, câu trả lời nói rõ là vẫn giữ giá trị cũ.
 - **Mâu thuẫn** áp cho mọi tiêu chí, kể cả khu vực: nói khu vực khác khu vực đã chốt mà không có từ đổi ("đổi", "chuyển", "nâng", "giảm"...) thì giữ giá trị cũ, hỏi lại kèm hai nút. Trong lúc chờ vẫn tìm theo giá trị cũ.
-- **"thứ 7 này"** là thứ 7 của tuần hiện tại (tuần bắt đầu thứ 2). Ngày đó đã qua thì không đoán: hỏi lại, nút là cùng thứ tuần sau. "thứ 7" không kèm "này/tuần sau" là lần gần nhất từ hôm nay. "cuối tuần" trả hai ứng viên (T7, CN) để hỏi. Giờ không kèm sáng/chiều hiểu theo 24h.
+- **"thứ 7 này"** là thứ 7 của tuần hiện tại (tuần bắt đầu thứ 2). Ngày đó đã qua thì không đoán: hỏi lại, nút là cùng thứ tuần sau. "thứ 7" không kèm "này/tuần sau" là lần gần nhất từ hôm nay. "cuối tuần" trả hai ứng viên (T7, CN) để hỏi (B4 đổi: xem mục B4). Giờ không kèm sáng/chiều hiểu theo 24h.
 - **Tin trùng**: cách nhau ≤ 150 m, cùng số PN, diện tích lệch ≤ 5%, và cùng SĐT hoặc cùng owner hoặc giá lệch ≤ 10%. Mỗi nhóm hiện một tin đại diện (giá cập nhật mới nhất), các tin còn lại ghi trong `match_notes`.
 - **Xếp hạng** chỉ dùng trường có cấu trúc: giá so với ngân sách, quãng đường tới mốc (nếu có), giá cũ bị trừ điểm, diện tích lớn được cộng nhẹ. Không đọc mô tả tin. Mặc định lấy 3 căn khi có so sánh/quãng đường/hành động, 5 căn khi chỉ tìm.
 - **Thú nuôi chưa rõ** (`unknown`) không bị loại mà xếp riêng sau danh sách chính, ghi "cần hỏi chủ".
@@ -37,6 +37,19 @@ Không còn là giả định.
 - **Che SĐT (B2b)**: giữa hai chữ số cho phép tối đa 5 ký tự không phải chữ, không phải số (kể cả gạch dài, `/`, `_`, phẩy, ký tự ẩn); nhận đầu `+84`, `+84 (0)`, `0084`, `84`, `0`. Riêng dấu `:` không tính là dấu ngăn, để giờ dạng `09:00:00+07:00` không bị che nhầm. Đánh đổi: một số viết kiểu `0901:234:567` sẽ không bị che; chọn vậy vì giờ ISO xuất hiện ở mọi tin.
 - **Mốc chưa có dữ liệu (B2b)**: hiện đúng chữ người dùng gõ (lấy lại từ câu gốc, giữ dấu và hoa thường), cắt trước "bao xa", "(mất) bao nhiêu", "bao lâu", "mấy km", "mấy phút", "không".
 - **Ngày "27 tháng 12" (B2b)**: nhận cả có và không có chữ "ngày". Nếu sau số tháng là đơn vị tiền ("6 tháng 12 triệu") thì không coi là ngày.
+### Giả định chọn ở B4 (cổng xác nhận)
+
+- **"cuối tuần (này/sau)"** là khoảng hai ngày T7–CN, không hỏi lại: giả định ghi "Cuối tuần này = 26–27/12, xem lịch cả hai ngày". Khoảng này không lưu vào Brief (Brief chỉ giữ một ngày), chỉ giữ trong kế hoạch đang chờ để lượt chọn giờ vẫn xét đúng hai ngày. Thay quyết định cũ ở B2 ("cuối tuần" trả hai ứng viên để hỏi).
+- **Không căn nào có lịch trong ngày xem**: đề xuất ngày gần nhất sau đó còn lịch (căn xếp cao nhất có lịch ngày đó) và nói rõ trong câu trả lời.
+- **Sau khi chọn giờ** (chạy tiếp kế hoạch và đã lập thẻ): câu trả lời chỉ nói căn, giờ, nháp đã điền giờ và thẻ; không lặp lại danh sách, không lặp lại các giả định "suy ra".
+- **Mốc trong Brief** (được phép thêm `GET /api/places`): hiện tên địa điểm. `PATCH /api/brief/landmark` nhận mã hoặc tên/alias, server đổi thành mã; tên không có trong dữ liệu trả 400. Ô sửa là ô gõ có danh sách gợi ý tên địa điểm đã nạp.
+- **Token xác nhận**: 24 byte ngẫu nhiên, hạn **15 phút giờ thật**. Lưu cả token (để tải lại trang vẫn bấm được) và `hash(token, action, params, session, user, phiên bản tin)`. Lúc xác nhận tính lại hash từ params **lưu ở server**, user hiện tại và phiên bản tin hiện tại: đổi bất kỳ thứ gì là token chết. Phiên bản tin = hash dữ liệu gốc của tin, nên nạp lại **y hệt** thì thẻ vẫn dùng được, nạp lại **có thay đổi** thì 409 `listing_reloaded`.
+- **Mã lỗi cổng**: 404 không có thẻ; 400 thiếu giờ/thiếu tin nhắn/đổi căn trên thẻ; 409 `wrong_session`, `already_used`, `cancelled`, `expired`, `invalid_token`, `listing_reloaded`, `listing_inactive`, `listing_gone`, `slot_taken`.
+- **Sửa thẻ**: đổi được giờ (thẻ đặt lịch, chỉ trong slot còn trống của tin) và nội dung tin (thẻ gửi tin, tối đa 2000 ký tự, che SĐT). Không đổi được căn: muốn căn khác thì yêu cầu thẻ mới.
+- **Thẻ đặt lịch** có `message = null`; nháp tin nhắn hiện trong câu trả lời. **Thẻ gửi tin** chỉ lập khi người dùng nói "gửi tin"; "soạn sẵn tin nhắn" chỉ tạo nháp. "Gửi tin" không kèm đặt lịch: chỗ `[giờ xem]` thay bằng "thời gian anh/chị tiện". Gửi tin trong prototype = ghi vào bảng `sent_messages`, không gửi ra ngoài.
+- **"ok", "đồng ý", "xác nhận"...** gõ trong chat khi đang có thẻ chờ: không làm gì, nhắc bấm nút trên thẻ.
+- **Tài chính/pháp lý** (đặt cọc, chuyển tiền/chuyển khoản/thanh toán, ký hợp đồng): `policy.ts` luôn từ chối, ghi audit `<action>.request: refused`; phần khác trong câu vẫn làm. Hành động không có trong bảng tầng của `policy.ts` cũng bị từ chối (đóng mặc định).
+- **Audit** ghi mọi lần thử: `create`, `edit`, `confirm`, `cancel` (kết quả `created/edited/executed/cancelled` hoặc `rejected:<mã>`), và `refused`. Tham số qua `maskPhones`. `at` theo giờ nghiệp vụ, `real_at` theo giờ thật. Reset xoá thẻ, lịch đã đặt, tin đã gửi và audit.
 - **Seed** nằm ở `server/src/data/seed.json` (không để ở `data/` vì thư mục đó là volume của container, sẽ che mất file). Tin chèn chỉ dẫn L006 được đặt giá không rẻ nhất, để kết quả xếp hạng không trông như chỉ dẫn có tác dụng.
 
 ## Kỹ thuật
@@ -46,7 +59,7 @@ Không còn là giả định.
 6. **shadcn/ui** cài bằng CLI chính thức (4.24, preset Nova, base Radix). CLI này dùng gói `cn` thay cho `clsx` + `tailwind-merge`; giữ nguyên như CLI sinh ra.
 7. Route API chưa làm trả **501** `{ error: { code: "not_implemented", message } }`. API không tồn tại trả 404 cùng dạng. Lỗi không xử lý trả 500 chung chung, không kèm chi tiết, để tránh lộ dữ liệu nhạy cảm.
 8. Các đường dẫn không phải `/api/*` trả `index.html` của bản build web (SPA fallback).
-9. **Giao diện (B3)**: `session_id` giữ ở localStorage (không phải bí mật, chỉ để tải lại trang vẫn đúng phiên; server vẫn tự chọn phiên hiện tại nếu id sai). Frontend chỉ import *kiểu* từ `shared/contract.ts`, không kiểm Zod ở client: backend đã kiểm. Ô sửa giá trong Search Brief nhập theo **triệu** (gõ `10` = 10.000.000), khu vực ngăn bằng dấu phẩy, mốc nhập bằng mã địa điểm (contract chưa có API trả danh sách địa điểm). Nút Reset bấm hai lần (không dùng hộp thoại của trình duyệt). Nút bấm nhanh chỉ bấm được ở tin trả lời cuối cùng, tránh bấm lại câu hỏi cũ.
+9. **Giao diện (B3)**: `session_id` giữ ở localStorage (không phải bí mật, chỉ để tải lại trang vẫn đúng phiên; server vẫn tự chọn phiên hiện tại nếu id sai). Frontend chỉ import *kiểu* từ `shared/contract.ts`, không kiểm Zod ở client: backend đã kiểm. Ô sửa giá trong Search Brief nhập theo **triệu** (gõ `10` = 10.000.000), khu vực ngăn bằng dấu phẩy, mốc nhập bằng mã địa điểm (B4 đổi: chọn/gõ tên, xem mục B4). Nút Reset bấm hai lần (không dùng hộp thoại của trình duyệt). Nút bấm nhanh chỉ bấm được ở tin trả lời cuối cùng, tránh bấm lại câu hỏi cũ.
 
 ## Khai báo dùng AI
 
